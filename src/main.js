@@ -7,7 +7,7 @@ import { live, onLive, loadLive } from './live.js';
 import { makeViews } from './views.js';
 import { buildRooms, SPOTS } from './rooms.js';
 
-const BUILD = '1.2.0';
+const BUILD = '1.3.0';
 const LAYOUT_KEY = 'shq.layout.v2';
 const LOG_KEY = 'shq.testlog.v1';
 const EYE = 1.2; // the seated eye height the rooms are designed around, in metres
@@ -74,7 +74,7 @@ let rooms = null; // built after the furniture loads; screens work before that
 const ZONES = [['ops', 'Operations'], ['invest', 'Investments'], ['sports', 'Sports'], ['study', 'Study']];
 const SCREENS = {
   ops: [['needs', 900, 850], ['health', 1100, 1028], ['today', 900, 850]],
-  invest: [['apex', 1100, 1028], ['agentic', 1100, 1028], ['detail', 1100, 1028]],
+  invest: [['apexChart', 1400, 900], ['agenticChart', 1400, 900], ['apex', 1100, 1028], ['agentic', 1100, 1028], ['detail', 1100, 1028]],
   sports: [['board', 1600, 907], ['game', 1100, 1028]],
   study: [['deck', 1100, 1028], ['session', 900, 850]],
 };
@@ -136,11 +136,16 @@ const _e = new THREE.Euler();
 function defaultSpot(id) {
   const zone = zoneOf[id], spot = SPOTS[zone][id];
   if (space() === 'room') return spot;
-  // mixed reality: the room's screens in a simple arc at eye level, sized for arm's-length reading
-  const ids = SCREENS[zone].map(s => s[0]), n = ids.length, i = ids.indexOf(id);
-  const a = n === 3 ? [-0.78, 0, 0.78][i] : [-0.46, 0.46][i];
-  const w = id === 'board' ? 1.3 : Math.min(spot.w, 0.86);
-  return { p: [1.3 * Math.sin(a), EYE + 0.03, -1.3 * Math.cos(a)], ry: -a, rx: 0, w };
+  // mixed reality: the room's screens side by side in an arc at eye level, spaced so none overlap
+  const ids = SCREENS[zone].map(s => s[0]), R = ids.length > 3 ? 1.5 : 1.3, GAP = 0.08;
+  const wOf = k => (k === 'board' ? 1.3 : /Chart$/.test(k) ? 1.0 : Math.min(SPOTS[zone][k].w, 0.86));
+  // in Investments each chart sits next to its own table; other rooms keep their order
+  const charts = ids.filter(k => /Chart$/.test(k)), rest = ids.filter(k => !/Chart$/.test(k));
+  const row = charts.length ? [rest[0], ...charts, ...rest.slice(1)] : ids; // Apex table · Apex chart · Agentic chart · Agentic table · detail
+  const angs = []; let t = 0;
+  row.forEach((k, j) => { if (j) t += ((wOf(row[j - 1]) + wOf(k)) / 2 + GAP) / R; angs.push(t); });
+  const a = angs[row.indexOf(id)] - t / 2;
+  return { p: [R * Math.sin(a), EYE + 0.03, -R * Math.cos(a)], ry: -a, rx: 0, w: wOf(id) };
 }
 
 function setGoal(p) {

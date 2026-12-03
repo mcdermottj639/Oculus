@@ -2,12 +2,15 @@
 // Drawing happens on the canvas; hit testing maps a ray hit's UV back to canvas pixels.
 import * as THREE from 'three';
 
+// Dark glass: light text on a see-through dark face. `face` stays solid because it is also the ink on light fills.
 export const C = {
-  face: '#e9eef7', face2: '#dbe3f1', line: '#c3cee2',
-  ink: '#141a2e', soft: '#4d5a7c', white: '#ffffff',
-  need: '#9a5800', needBg: '#ffe6bf',
-  blocked: '#b3261e', blockedBg: '#fbd9d6',
-  moving: '#1f7a55', movingBg: '#cfeedd',
+  glass: 'rgba(9,14,28,0.80)', accent: '#3566d6', edge: 'rgba(150,190,255,0.35)',
+  face: '#0b1222', face2: 'rgba(255,255,255,0.08)', line: 'rgba(170,195,240,0.24)',
+  ink: '#eef3ff', soft: '#9fb0d2', white: 'rgba(255,255,255,0.06)',
+  need: '#ffc46b', needBg: 'rgba(255,180,84,0.18)',
+  blocked: '#ff8a80', blockedBg: 'rgba(255,110,100,0.18)',
+  moving: '#5fe0a5', movingBg: 'rgba(80,220,160,0.18)',
+  series: ['#6aa8ff', '#5fe0a5', '#ffc46b', '#c792ff', '#ff8a80', '#4fd6e8', '#f5a3d0', '#b8c86a'],
   lamp: '#ffb454', lampInk: '#3b2500',
   dockBg: '#1b2440', dockLine: '#2c3760', onDock: '#e8ecf6',
 };
@@ -17,7 +20,7 @@ const DISPLAY = '"Space Grotesk","Segoe UI",system-ui,sans-serif';
 
 export class Panel {
   // id: stable key for saved layout. w/h: size in meters. px: canvas width in pixels.
-  constructor({ id, w, h, px = 1024, draw, bg = C.face, radius = 36, grab = true }) {
+  constructor({ id, w, h, px = 1024, draw, bg = C.glass, radius = 36, grab = true }) {
     this.id = id; this.w = w; this.h = h; this.draw = draw; this.bg = bg; this.radius = radius; this.grab = grab;
     this.canvas = document.createElement('canvas');
     this.canvas.width = px;
@@ -32,9 +35,7 @@ export class Panel {
     this.regions = [];
     this.hoverId = null;
     this.focused = false;
-    // a dark bezel so the screen reads as a display, not a floating card
-    const bezel = new THREE.Mesh(new THREE.BoxGeometry(w * 1.03, h + w * 0.03, w * 0.02), new THREE.MeshBasicMaterial({ color: '#07090f' }));
-    bezel.position.z = -w * 0.012; this.mesh.add(bezel);
+    mat.depthWrite = false; // glass: whatever is behind shows through softly
   }
 
   get W() { return this.canvas.width; }
@@ -46,6 +47,13 @@ export class Panel {
     this.regions = [];
     roundRect(ctx, 0, 0, this.W, this.H, this.radius);
     ctx.fillStyle = this.bg; ctx.fill();
+    if (this.bg === C.glass) {
+      // a soft sheen across the top and a lit edge, so it reads as a pane of glass
+      const g = ctx.createLinearGradient(0, 0, 0, this.H * 0.5);
+      g.addColorStop(0, 'rgba(160,200,255,0.10)'); g.addColorStop(1, 'rgba(160,200,255,0)');
+      ctx.fillStyle = g; ctx.fill();
+      ctx.strokeStyle = C.edge; ctx.lineWidth = 3; roundRect(ctx, 1.5, 1.5, this.W - 3, this.H - 3, this.radius); ctx.stroke();
+    }
     if (this.grab) {
       // Grab bar along the top edge: hold here to move the panel.
       this.regions.push({ id: '__grab', x: 0, y: 0, w: this.W - 110, h: 56, action: 'grab' });
@@ -78,10 +86,10 @@ export class Panel {
     const { ctx } = this;
     const hover = this.hoverId === id;
     roundRect(ctx, x, y, w, h, 18);
-    ctx.fillStyle = active ? C.lamp : main ? C.ink : hover ? C.line : C.face2;
+    ctx.fillStyle = active ? C.lamp : main ? C.accent : hover ? C.line : C.face2;
     ctx.fill();
     if (!main && !active) { ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.stroke(); }
-    text(ctx, label, x + w / 2, y + h / 2 + size * 0.35, { size, weight: 600, color: active ? C.lampInk : main ? C.face : C.ink, align: 'center' });
+    text(ctx, label, x + w / 2, y + h / 2 + size * 0.35, { size, weight: 600, color: active ? C.lampInk : main ? '#ffffff' : C.ink, align: 'center' });
     if (hover) { ctx.strokeStyle = C.lamp; ctx.lineWidth = 4; roundRect(ctx, x, y, w, h, 18); ctx.stroke(); }
     return this.region(id, x, y, w, h, action);
   }

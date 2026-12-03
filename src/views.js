@@ -412,5 +412,164 @@ export function makeViews({ state, act }) {
     });
   }
 
-  return { needs: drawOps, health: drawOpsCenter, today: drawBrief, apex: drawApex, agentic: drawAgentic, detail: drawDetail, board: drawBoard, game: drawGame, deck: drawStudy, session: drawSession };
+  // ---------- Investments chart wall (Apex and Agentic on separate screens, always labelled) ----------
+  const pctOf = (a, b) => (a == null || b == null || !b ? null : (a - b) / b * 100);
+  const firstNum = s => { const m = String(s ?? '').replace(/,/g, '').match(/-?\d+(\.\d+)?/); return m ? Number(m[0]) : null; };
+  function cardBox(ctx, x, y, w, h, title) {
+    roundRect(ctx, x, y, w, h, 22); ctx.fillStyle = C.white; ctx.fill();
+    ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.stroke();
+    text(ctx, title.toUpperCase(), x + 24, y + 42, { size: 22, weight: 600, color: C.soft });
+  }
+  function selected(kind, id) { return state.sel?.kind === kind && state.sel.id === id; }
+  const pick = (kind, id) => () => { state.sel = { kind, id }; act.redrawZone(); };
+
+  function drawApexChart(ctx, p) {
+    const s = live.paper;
+    header(ctx, p, 'Apex · paper charts', ...tagOf(s, 'paper'));
+    pill(ctx, 'PAPER ONLY', PAD, 158, C.need, C.needBg, 22);
+    if (sourceState(ctx, p, s, 'the paper scan', 360)) return;
+    const qs = s.data.qualified.slice(0, 10);
+    if (!qs.length) { text(ctx, 'No qualified candidates in this scan.', p.W / 2, 400, { size: 34, align: 'center' }); return; }
+    const top = 190, gap = 24, h = p.H - top - PAD, lw = (p.W - PAD * 2 - gap) * 0.54, rw = p.W - PAD * 2 - gap - lw;
+
+    // 1. score vs reward/risk; bubble size = market cap
+    const bx = PAD, by = top;
+    cardBox(ctx, bx, by, lw, h, 'Score vs reward/risk · size = market cap');
+    const px0 = bx + 86, px1 = bx + lw - 56, py0 = by + h - 70, py1 = by + 150;
+    const xs = qs.map(q => q.composite).filter(v => v != null), ys = qs.map(q => q.rr).filter(v => v != null);
+    const xlo = Math.min(...xs), xhi = Math.max(...xs), yhi = Math.max(3, ...ys);
+    const xlo2 = xlo - (xhi - xlo || 1) * 0.1, xhi2 = xhi + (xhi - xlo || 1) * 0.1;
+    const X = v => px0 + (px1 - px0) * (v - xlo2) / (xhi2 - xlo2), Y = v => py0 - (py0 - py1) * v / yhi;
+    ctx.lineWidth = 2;
+    for (let v = 0; v <= yhi; v += yhi > 6 ? 2 : 1) {
+      ctx.strokeStyle = C.line; ctx.beginPath(); ctx.moveTo(px0, Y(v)); ctx.lineTo(px1, Y(v)); ctx.stroke();
+      text(ctx, `${v}×`, px0 - 14, Y(v) + 8, { size: 20, color: C.soft, align: 'right' });
+    }
+    // 2:1 line: setups above it pay at least twice what they risk
+    ctx.setLineDash([10, 8]); ctx.strokeStyle = C.moving; ctx.beginPath(); ctx.moveTo(px0, Y(2)); ctx.lineTo(px1, Y(2)); ctx.stroke(); ctx.setLineDash([]);
+    text(ctx, '2:1', px1, Y(2) - 10, { size: 20, weight: 600, color: C.moving, align: 'right' });
+    text(ctx, 'score →', (px0 + px1) / 2, py0 + 44, { size: 20, color: C.soft, align: 'center' });
+    text(ctx, `${num(xlo, 1)}`, X(xlo), py0 + 44, { size: 20, color: C.soft, align: 'center' });
+    text(ctx, `${num(xhi, 1)}`, X(xhi), py0 + 44, { size: 20, color: C.soft, align: 'center' });
+    const caps = qs.map(q => q.marketCapB || 1), cmax = Math.max(...caps);
+    const setups = [...new Set(qs.map(q => q.setupLabel || q.setup || ''))];
+    // largest first so small bubbles stay tappable on top
+    [...qs].sort((a, b) => (b.marketCapB || 1) - (a.marketCapB || 1)).forEach(q => {
+      if (q.composite == null || q.rr == null) return;
+      const cx = X(q.composite), cy = Y(Math.min(q.rr, yhi)), r = 14 + 30 * Math.sqrt((q.marketCapB || 1) / cmax);
+      const col = C.series[setups.indexOf(q.setupLabel || q.setup || '') % C.series.length];
+      const id = 'bub-' + q.sym, on = selected('apex', q.sym) || p.hoverId === id;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.globalAlpha = on ? 0.95 : 0.55; ctx.fillStyle = col; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.lineWidth = on ? 5 : 2; ctx.strokeStyle = on ? C.ink : col; ctx.stroke();
+      text(ctx, q.sym, cx, cy - r - 10, { size: 22, weight: 600, align: 'center' });
+      p.region(id, cx - r, cy - r, r * 2, r * 2, pick('apex', q.sym));
+    });
+    let lx = px0;
+    setups.forEach((name, i) => {
+      if (!name) return;
+      ctx.fillStyle = C.series[i % C.series.length]; ctx.beginPath(); ctx.arc(lx + 8, by + 76, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.font = '500 20px "Inter",system-ui,sans-serif';
+      text(ctx, name, lx + 22, by + 83, { size: 20, color: C.soft });
+      lx += ctx.measureText(name).width + 50;
+    });
+
+    // 2. where each price sits between its stop and target, in % from entry
+    const rx = PAD + lw + gap;
+    cardBox(ctx, rx, by, rw, h, 'Stop · entry · target');
+    const rows = qs.slice(0, 8), lo = Math.min(-5, ...rows.map(q => pctOf(q.stop, q.entry) ?? 0)), hi = Math.max(5, ...rows.map(q => pctOf(q.tp1, q.entry) ?? 0));
+    const ax0 = rx + 120, ax1 = rx + rw - 30, A = v => ax0 + (ax1 - ax0) * (v - lo) / (hi - lo);
+    const rowH = Math.min(78, (h - 150) / rows.length);
+    ctx.strokeStyle = C.soft; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(A(0), by + 70); ctx.lineTo(A(0), by + h - 50); ctx.stroke();
+    text(ctx, `${Math.round(lo)}%`, ax0, by + h - 18, { size: 20, color: C.blocked });
+    text(ctx, 'entry', A(0), by + h - 18, { size: 20, color: C.soft, align: 'center' });
+    text(ctx, `+${Math.round(hi)}%`, ax1, by + h - 18, { size: 20, color: C.moving, align: 'right' });
+    rows.forEach((q, i) => {
+      const cy = by + 100 + i * rowH + rowH / 2, id = 'rng-' + q.sym, on = selected('apex', q.sym) || p.hoverId === id;
+      if (on) { roundRect(ctx, rx + 10, cy - rowH / 2 + 4, rw - 20, rowH - 8, 12); ctx.fillStyle = C.face2; ctx.fill(); }
+      text(ctx, q.sym, rx + 24, cy + 9, { size: 26, weight: 600, max: 92 });
+      const sp = pctOf(q.stop, q.entry), tp = pctOf(q.tp1, q.entry), lp = pctOf(q.last, q.entry);
+      if (sp != null) { ctx.fillStyle = C.blockedBg; ctx.fillRect(A(sp), cy - 11, A(0) - A(sp), 22); ctx.fillStyle = C.blocked; ctx.fillRect(A(sp) - 2, cy - 15, 4, 30); }
+      if (tp != null) { ctx.fillStyle = C.movingBg; ctx.fillRect(A(0), cy - 11, A(tp) - A(0), 22); ctx.fillStyle = C.moving; ctx.fillRect(A(tp) - 2, cy - 15, 4, 30); }
+      if (lp != null) { ctx.beginPath(); ctx.arc(A(Math.max(lo, Math.min(hi, lp))), cy, 10, 0, Math.PI * 2); ctx.fillStyle = C.lamp; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = C.face; ctx.stroke(); }
+      p.region(id, rx + 10, cy - rowH / 2, rw - 20, rowH, pick('apex', q.sym));
+    });
+    ctx.beginPath(); ctx.arc(rx + 32, by + 76, 8, 0, Math.PI * 2); ctx.fillStyle = C.lamp; ctx.fill();
+    text(ctx, 'last price', rx + 48, by + 83, { size: 20, color: C.soft });
+  }
+
+  function drawAgenticChart(ctx, p) {
+    const s = live.agentic;
+    header(ctx, p, 'Agentic · target mix', ...tagOf(s, 'agentic'));
+    pill(ctx, 'REAL ACCOUNT TARGETS · WEIGHTS ONLY', PAD, 158, C.moving, C.movingBg, 22);
+    if (sourceState(ctx, p, s, 'Agentic targets', 360)) return;
+    const names = s.data.names.filter(n => n.weightPct > 0);
+    if (!names.length) { text(ctx, 'No target weights in this file.', p.W / 2, 400, { size: 34, align: 'center' }); return; }
+    const top = 190, gap = 24, h = p.H - top - PAD, lw = (p.W - PAD * 2 - gap) * 0.46, rw = p.W - PAD * 2 - gap - lw;
+
+    // 1. donut of target weights; the rest of 100% is unallocated
+    cardBox(ctx, PAD, top, lw, h, 'Target weights');
+    const slices = names.slice(0, 7).map(n => [n.ticker, n.weightPct]);
+    const restN = names.slice(7).reduce((t, n) => t + n.weightPct, 0);
+    if (restN > 0) slices.push([`${names.length - 7} more`, restN]);
+    const used = slices.reduce((t, x) => t + x[1], 0), free = Math.max(0, 100 - used);
+    const cx = PAD + lw * 0.28, cy = top + h * 0.55, R = Math.min(lw * 0.22, h * 0.36), r0 = R * 0.62;
+    let a = -Math.PI / 2;
+    const all = [...slices, ...(free > 0.05 ? [['Unallocated', free]] : [])], tot = Math.max(100, used);
+    all.forEach(([name, w], i) => {
+      const da = Math.PI * 2 * w / tot, id = 'don-' + name, isFree = name === 'Unallocated';
+      const on = !isFree && (selected('agentic', name) || p.hoverId === id);
+      ctx.beginPath(); ctx.arc(cx, cy, on ? R + 12 : R, a + 0.012, a + da - 0.012); ctx.arc(cx, cy, r0, a + da - 0.012, a + 0.012, true); ctx.closePath();
+      ctx.fillStyle = isFree ? C.line : C.series[i % C.series.length]; ctx.fill();
+      a += da;
+    });
+    text(ctx, String(names.length), cx, cy + 6, { size: 64, weight: 600, display: true, align: 'center' });
+    text(ctx, 'names', cx, cy + 42, { size: 22, color: C.soft, align: 'center' });
+    // legend doubles as the tap target for each slice
+    const lx = PAD + lw * 0.53, lh = Math.min(64, (h - 110) / all.length);
+    all.forEach(([name, w], i) => {
+      const ly = top + 90 + i * lh, id = 'don-' + name, isFree = name === 'Unallocated', isMore = / more$/.test(name);
+      const on = !isFree && !isMore && (selected('agentic', name) || p.hoverId === id);
+      if (on) { roundRect(ctx, lx - 14, ly, PAD + lw - lx, lh - 6, 10); ctx.fillStyle = C.face2; ctx.fill(); }
+      roundRect(ctx, lx, ly + lh / 2 - 12, 20, 20, 5); ctx.fillStyle = isFree ? C.line : C.series[i % C.series.length]; ctx.fill();
+      text(ctx, name, lx + 32, ly + lh / 2 + 6, { size: 24, weight: 600, max: PAD + lw - lx - 130 });
+      text(ctx, `${num(w, 1)}%`, PAD + lw - 24, ly + lh / 2 + 6, { size: 24, color: C.soft, align: 'right' });
+      if (!isFree && !isMore) p.region(id, lx - 14, ly, PAD + lw - lx, lh - 6, pick('agentic', name));
+    });
+
+    // 2. by sector
+    const rx = PAD + lw + gap, sh = Math.round(h * 0.42);
+    cardBox(ctx, rx, top, rw, sh, 'By sector');
+    const sec = {};
+    for (const n of names) sec[n.sector || 'Other'] = (sec[n.sector || 'Other'] || 0) + n.weightPct;
+    const secs = Object.entries(sec).sort((x, y) => y[1] - x[1]).slice(0, 5), smax = Math.max(...secs.map(x => x[1]));
+    const sRow = (sh - 80) / Math.max(secs.length, 1);
+    secs.forEach(([name, w], i) => {
+      const y = top + 70 + i * sRow + sRow / 2;
+      text(ctx, name, rx + 24, y + 8, { size: 22, max: 190 });
+      const bw = (rw - 330) * w / smax;
+      roundRect(ctx, rx + 226, y - 12, Math.max(6, bw), 24, 6); ctx.fillStyle = C.series[0]; ctx.fill();
+      text(ctx, `${num(w, 1)}%`, rx + 236 + bw, y + 8, { size: 22, weight: 600 });
+    });
+
+    // 3. risk vs reward per name: % down to stop and % up to target from the entry
+    const ry = top + sh + gap, rh = h - sh - gap;
+    cardBox(ctx, rx, ry, rw, rh, 'Risk ← entry → reward');
+    const rows = names.slice(0, 6).map(n => { const e = firstNum(n.entry); return [n.ticker, pctOf(n.stop, e), pctOf(n.target, e)]; });
+    const lo = Math.min(-5, ...rows.map(r => r[1] ?? 0)), hi = Math.max(5, ...rows.map(r => r[2] ?? 0));
+    const ax0 = rx + 190, ax1 = rx + rw - 90, A = v => ax0 + (ax1 - ax0) * (v - lo) / (hi - lo), rr = (rh - 80) / rows.length;
+    ctx.strokeStyle = C.soft; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(A(0), ry + 60); ctx.lineTo(A(0), ry + rh - 14); ctx.stroke();
+    rows.forEach(([t, sp, tp], i) => {
+      const y = ry + 66 + i * rr + rr / 2, id = 'rr-' + t, on = selected('agentic', t) || p.hoverId === id;
+      if (on) { roundRect(ctx, rx + 10, y - rr / 2 + 2, rw - 20, rr - 4, 10); ctx.fillStyle = C.face2; ctx.fill(); }
+      text(ctx, t, rx + 24, y + 8, { size: 22, weight: 600, max: 90 });
+      const bh = Math.min(20, rr - 12);
+      if (sp != null) { ctx.fillStyle = C.blocked; ctx.fillRect(A(sp), y - bh / 2, A(0) - A(sp), bh); text(ctx, `${Math.round(sp)}%`, A(sp) - 8, y + 7, { size: 18, color: C.blocked, align: 'right' }); }
+      if (tp != null) { ctx.fillStyle = C.moving; ctx.fillRect(A(0), y - bh / 2, A(tp) - A(0), bh); text(ctx, `+${Math.round(tp)}%`, A(tp) + 8, y + 7, { size: 18, color: C.moving }); }
+      if (sp == null && tp == null) text(ctx, 'no entry price', A(0) + 10, y + 7, { size: 18, color: C.soft });
+      p.region(id, rx + 10, y - rr / 2, rw - 20, rr, pick('agentic', t));
+    });
+  }
+
+  return { needs: drawOps, health: drawOpsCenter, today: drawBrief, apex: drawApex, agentic: drawAgentic, apexChart: drawApexChart, agenticChart: drawAgenticChart, detail: drawDetail, board: drawBoard, game: drawGame, deck: drawStudy, session: drawSession };
 }

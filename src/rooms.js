@@ -12,7 +12,9 @@ const arc = (a, r, y, w) => ({ p: [r * Math.sin(a), y, -r * Math.cos(a)], ry: -a
 export const SPOTS = {
   ops: { needs: arc(-0.72, 3.3, 1.85, 1.75), health: arc(0, 3.5, 1.9, 2.3), today: arc(0.72, 3.3, 1.85, 1.75) },
   invest: {
-    apex: { p: [-1.04, 2.0, -3.3], ry: 0.16, rx: 0, w: 1.95 }, agentic: { p: [1.04, 2.0, -3.3], ry: -0.16, rx: 0, w: 1.95 },
+    // the chart wall faces you; the two tables sit either side, angled in
+    apexChart: { p: [-1.22, 1.95, -3.3], ry: 0.14, rx: 0, w: 2.35 }, agenticChart: { p: [1.22, 1.95, -3.3], ry: -0.14, rx: 0, w: 2.35 },
+    apex: arc(-1.02, 2.9, 1.75, 1.55), agentic: arc(1.02, 2.9, 1.75, 1.55),
     detail: { p: [0, 0.86, -0.72], ry: 0, rx: -0.85, w: 0.7 },
   },
   sports: { board: { p: [0, 2.05, -4.2], ry: 0, rx: 0, w: 4.7 }, game: { p: [2.9, 1.45, -2.3], ry: -0.85, rx: 0, w: 1.4 } },

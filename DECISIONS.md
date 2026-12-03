@@ -2,6 +2,13 @@
 
 Dated record of choices that are easy to forget. Newest first.
 
+## 2026-12-03 · Build 1.3: chart wall and glass screens
+- Jack's headset review: 1.2 looked cartoony and Investments needed real charts.
+- Every screen is now dark glass (see-through, lit edge, light text) instead of a white tablet. Main buttons are blue.
+- Investments gets a chart wall facing the seat: Apex (paper) and Agentic (real targets, weights only) each have their own chart screen, labelled, next to their own table. The tables moved to the side walls.
+- Charts use only fields already loaded. No price history yet: candle charts need a published read-only price file, with no API key on this public site.
+- Mixed reality spaces screens by width along the arc, so five screens never overlap.
+
 ## 2026-12-03 · Build 1.2: rooms and live data
 - Jack asked for real rooms and real data ahead of the headset review, so V2's data work started early.
 - Live data is fetched at run time from files his apps already publish publicly: Portfolio's Apex paper scan and Agentic target file, Operations HQ's page data, Sports Hub's NFL file. Nothing is copied into this repo, so this site redistributes nothing new.
