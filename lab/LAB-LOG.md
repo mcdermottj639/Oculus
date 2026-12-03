@@ -4,6 +4,33 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
+## Scorecard (same criteria for every experiment, Dec 4 to 24)
+Score each category 0 to 10, then weight. Report the weighted total out of 100 and say what evidence each score rests on.
+
+| Category | Weight |
+|---|---|
+| Environmental realism | 30% |
+| Headset performance | 20% |
+| Immersion and depth | 15% |
+| Screen readability | 15% |
+| Interaction and usability | 10% |
+| Data reliability | 10% |
+
+Headset performance can only be scored from the Quest itself. Until then score it from desktop frame time and draw calls and mark it "desktop only".
+
+## Best build so far
+Not scored yet. The first run scores the Exp 1 baseline (Look A, commit 508692a) with the scorecard and records it here.
+Every later experiment is compared against this entry. If it scores lower, it is reverted and this entry stays.
+Format: build · commit · weighted score · date.
+
+## Goals by December 24
+1. Choose the rendering method through comparative testing.
+2. A genuinely realistic flagship Investments room.
+3. Carry the approved visual standard to the other three rooms.
+4. Better mixed reality and spatial window management.
+5. Reliable testing on the physical Quest 3.
+6. A complete record of experiments and improvements (this file).
+
 ## Visual target (from Jack's reference images, Dec 3 2026)
 Reference only, never used as assets. Common traits: warm cove and under-shelf lighting; a curved wall of trading
 monitors with candlestick charts behind an executive desk; lit bookshelves; black marble with brass or gold lines;
