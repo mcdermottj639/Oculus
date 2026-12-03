@@ -2,6 +2,12 @@
 
 Dated record of choices that are easy to forget. Newest first.
 
+## 2026-12-03 · Lab moves to /lab/; production stays on main
+- The lab had been pushed straight onto `gh-pages`, which replaced the live site. Fixed: `tools/deploy.sh` publishes `main` at the root and `realism` under `/lab/`.
+- Lab URL: https://mcdermottj639.github.io/Oculus/lab/?look=a (also b, c). Nothing from the lab reaches the root without Jack's approval.
+- Look A is the lab baseline, not the final standard. The rendering method (modelled 3D, 360° photo, or hybrid) gets compared before any more rooms are polished.
+- `LAB-LOG.md` records every experiment, failures included.
+
 ## 2026-12-03 · Build 1.4 lab: realism overhaul, Investments room only
 - Jack froze new features: the goal is a premium, realistic room. One exceptional room before four.
 - Three looks of the Investments room, chosen with `?look=a|b|c` (`src/realroom.js`). Without the parameter the old room shows, so nothing changes until a look is approved.
