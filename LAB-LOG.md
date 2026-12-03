@@ -13,11 +13,17 @@ Anything not measured on the Quest itself is marked "desktop only".
 - If the two disagree on a score by more than 5 points, both views stay in the log with their evidence and Jack decides.
 - Both push to `realism` only: pull with rebase before pushing, and never rewrite the other agent's history.
 
-## Priorities and backlog
-1. Rendering method comparison (?env=3d|pano|hybrid): modelled 3D, true 360° photo, or hybrid. See "Next" below.
-2. Baked lighting and shadows (lightmaps) · 3. Better furniture and architecture assets · 4. Screen positioning and depth ·
-5. Text sharpness · 6. Quest 3 performance · 7. Mixed-reality window management · 8. Interactive candlestick charts
-(needs a published read-only price-history file; never an API key on the public site) · 9. Reliable live data · 10. AI assistant.
+## Priorities and backlog (re-ordered by Jack, Dec 3 17:49 — see DECISIONS.md)
+1. **Investments screens: information that is visually great.** Jack's words: no charts; "multiple paper ones" (Apex paper
+   shows up on the chart wall, the list and the detail screen); the information on the cards isn't great. Design for VR,
+   not dashboards on monitors: each screen gets one job, 3–5 huge numbers, a real chart as its hero, details on tap.
+   Target layout: one wall-size hero chart (price history with entry/stop/target lines for the selected name), one Apex
+   paper screen, one Agentic targets screen, one detail screen — no screen repeating another's data.
+   Real price charts need a published read-only price-history file (never an API key on the public site); if none
+   exists, say so in the log and design the hero around the data that does exist (targets, R/R, entry zones).
+2. Rendering method comparison (?env=3d|pano|hybrid). 3. Baked lighting and shadows. 4. Better furniture and architecture.
+5. Sports screens to the same standard (Jack: "there's like nothing" in Sports). 6. Screen positioning and depth.
+7. Quest 3 performance. 8. Mixed-reality window management. 9. Reliable live data. 10. AI assistant.
 
 ## Scorecard (same criteria for every experiment, Dec 4 to 24)
 Score each category 0 to 10, then weight. Report the weighted total out of 100 and say what evidence each score rests on.
@@ -51,6 +57,22 @@ Reference only, never used as assets. Common traits: warm cove and under-shelf l
 monitors with candlestick charts behind an executive desk; lit bookshelves; black marble with brass or gold lines;
 dark wood ceilings with small downlights; a large round pendant; floor-to-ceiling glass onto a dusk or night city;
 leather executive chair; rug under the desk. Mood: private investment command centre, not a game.
+
+## 2026-12-03 · Evening (Claude, chat with Jack): lighting attempt reverted, new priorities
+- Tried: real shadow maps rendered once per room change (key + lounge lights cast; PCF soft; autoUpdate off).
+- Evidence: Look A, 1280×800, same camera: 0.1% of pixels changed. The key light (0.5) and lamps are too dim next to
+  the image-based light for their shadows to show. Result: reverted, not kept. Desktop only.
+- Finding for the lighting work: real-time shadows won't read here; contact shadows need a proper AO/lightmap bake
+  (e.g. lightmaps baked offline into a second UV set) or a much stronger key with a darker environment.
+- Jack's feedback after watching the lab on his phone (17:49): see Priorities #1. The screens matter more than the room now.
+- Data in the sandbox: the shell and Playwright can't reach mcdermottj639.github.io (proxy blocks it), so every data
+  screen shows "Couldn't load" in cloud screenshots. To judge screens with real data, fetch each source file with the
+  WebFetch tool, save it under /tmp (never commit it: the repo never copies data), and serve it to the page with
+  Playwright's page.route for the three URLs in src/live.js. Record in the entry that the data was replayed, with its timestamp.
+
+**Handoff to the morning agent:** start Priorities #1. Inventory the five Investments screens (src/views.js:
+apexChart, agenticChart, apex, agentic, detail), remove the duplication, and redesign them so each has one clear job
+and a hero chart readable from 2 m. Score readability with real (replayed) data, not empty states.
 
 ## 2026-12-03 · Sharpness pass (build 1.4.2-lab)
 - Jack: text and visuals look blurry (iPhone screen recording of the flat preview).

@@ -2,6 +2,13 @@
 
 Dated record of choices that are easy to forget. Newest first.
 
+## 2026-12-03 · Jack: the screens come first, Investments first
+- Jack (17:49): the backgrounds look great, but the information has to be visually great. Investments shows no charts,
+  several screens repeat the same Apex paper data, card content is weak, and the Sports room has almost nothing.
+- New order: (1) Investments screens redesigned for VR until they are excellent, (2) rendering method comparison,
+  then lighting. Sports screens come after the Investments standard is set. Other rooms wait.
+- Rendering experiments may still run, but no more than one run in three until Jack approves the Investments screens.
+
 ## 2026-12-03 · Lab safeguards
 - `tools/deploy.sh` now enforces production isolation in code: a lab deploy only replaces `/lab/` and aborts if any file outside it would change. Production needs `--production` and Jack's approval.
 - Every experiment is scored with one weighted scorecard (in `LAB-LOG.md`) and compared with the best build so far. Worse experiments are reverted, not accumulated.
