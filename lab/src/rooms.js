@@ -3,7 +3,7 @@
 // furniture is the CC0 KayKit Furniture Bits pack, recoloured to a muted palette.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { LOOK, MEDIA, buildRealInvest } from './realroom.js';
+import { LOOK, LOOKS, MEDIA, buildRealInvest } from './realroom.js';
 
 const MODELS = ['couch', 'armchair', 'table_medium', 'table_medium_long', 'table_low', 'table_small', 'shelf_B_large_decorated', 'shelf_A_big',
   'cabinet_medium_decorated', 'lamp_standing', 'lamp_table', 'rug_rectangle_A', 'rug_oval_A', 'cactus_medium_A', 'chair_A', 'pictureframe_large_A', 'book_set'];
@@ -22,8 +22,8 @@ export const SPOTS = {
   study: { deck: { p: [0, 0.86, -0.72], ry: 0, rx: -0.85, w: 0.7 }, session: { p: [1.45, 1.6, -2.1], ry: -0.5, rx: 0, w: 1.3 } },
 };
 
-// Build 1.4 lab looks: the two chart screens curve together into the media wall's bay; the tables stay at the sides.
-if (LOOK) {
+// Build 1.4 lab looks (the lab always shows one): the two chart screens curve together into the media wall's bay; the tables stay at the sides.
+{
   const a = MEDIA.span / 2 + MEDIA.gap / 2;
   Object.assign(SPOTS.invest, {
     apexChart: { ...arc(-a, MEDIA.R, MEDIA.y, MEDIA.R * MEDIA.span), curve: MEDIA.span },
@@ -310,20 +310,31 @@ export async function buildRooms(renderer) {
     pool(g, 'rgba(255,190,120,0.3)', 3, [0, 0, -0.8]);
   }
 
-  // Build 1.4 lab: the realistic Investments room replaces the stylised one
+  // Build 1.4 lab: the realistic Investments room replaces the stylised one. Each look is built once, the first time it is asked for.
+  const stylisedInvest = zones.invest, stylisedTickers = [...tickers];
+  const built = {};
+  let tickTex = null, current = null; // ticker texture and the room you are in (used below too)
   let real = null;
-  if (LOOK) {
-    try {
-      real = await buildRealInvest(renderer, LOOK);
-      zones.invest = real.group;
-      tickers.length = 0; tickers.push(real.ticker);
-    } catch (e) { console.error('Realistic room failed; keeping the stylised one.', e); }
+  const buildLook = id => (built[id] ??= buildRealInvest(renderer, id).then(r => ({ ...r, id })).catch(e => { console.error('Look ' + id + ' failed', e); delete built[id]; return null; }));
+  async function setLook(id) {
+    if (!LOOKS[id]) return null;
+    const r = await buildLook(id);
+    const g = r ? r.group : stylisedInvest;
+    if (zones.invest !== g) {
+      const wasOn = zones.invest.visible;
+      root.remove(zones.invest); zones.invest = g; g.visible = wasOn; root.add(g);
+    }
+    real = r;
+    tickers.length = 0; tickers.push(...(r ? [r.ticker] : stylisedTickers));
+    if (tickTex) for (const t of tickers) { t.material.map = tickTex; t.material.color.set('#ffffff'); t.material.needsUpdate = true; }
+    if (current) setZone(current);
+    return r;
   }
+  await setLook(LOOK || 'a');
 
-  for (const g of Object.values(zones)) { g.visible = false; root.add(g); }
+  for (const g of Object.values(zones)) { g.visible = false; if (g.parent !== root) root.add(g); }
 
   // ticker text is drawn once per data change, then scrolled by shifting the texture
-  let tickTex = null;
   function setTicker(str) {
     if (!tickers.length) return;
     tickTex?.dispose();
@@ -337,7 +348,6 @@ export async function buildRooms(renderer) {
     for (const t of tickers) { t.material.map = tickTex; t.material.color.set('#ffffff'); t.material.needsUpdate = true; }
   }
 
-  let current = null;
   function setZone(id) {
     current = id;
     for (const [k, g] of Object.entries(zones)) g.visible = k === id;
@@ -349,5 +359,8 @@ export async function buildRooms(renderer) {
   }
   function tick(dt) { if (tickTex && current === 'invest') tickTex.offset.x = (tickTex.offset.x + dt * 0.012) % 1; }
 
-  return { root, setZone, tick, setTicker, furniture: Object.keys(templates).length, real: real && { zone: 'invest', env: real.env, exposure: real.exposure, name: real.name } };
+  return {
+    root, setZone, tick, setTicker, setLook, preload: id => buildLook(id), furniture: Object.keys(templates).length,
+    get real() { return real && { zone: 'invest', id: real.id, env: real.env, exposure: real.exposure, name: real.name }; },
+  };
 }
