@@ -2,6 +2,10 @@
 
 Dated record of choices that are easy to forget. Newest first.
 
+## 2026-12-03 · Lab safeguards
+- `tools/deploy.sh` now enforces production isolation in code: a lab deploy only replaces `/lab/` and aborts if any file outside it would change. Production needs `--production` and Jack's approval.
+- Every experiment is scored with one weighted scorecard (in `LAB-LOG.md`) and compared with the best build so far. Worse experiments are reverted, not accumulated.
+
 ## 2026-12-03 · Lab moves to /lab/; production stays on main
 - The lab had been pushed straight onto `gh-pages`, which replaced the live site. Fixed: `tools/deploy.sh` publishes `main` at the root and `realism` under `/lab/`.
 - Lab URL: https://mcdermottj639.github.io/Oculus/lab/?look=a (also b, c). Nothing from the lab reaches the root without Jack's approval.
