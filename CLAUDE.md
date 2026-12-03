@@ -5,10 +5,9 @@ The plan doc (Claude Docs, "Spatial HQ Plan") is the only spec. Check it before 
 
 ## Stack
 - Static site, no build step: `index.html` + ES modules in `src/`, three.js 0.160.0 vendored in `vendor/` and loaded through an import map (no CDN scripts).
-- Served by GitHub Pages from the `gh-pages` branch at https://mcdermottj639.github.io/Oculus/. Ship = push `main`, then `git push origin main:gh-pages`. WebXR needs HTTPS, which Pages provides.
+- Served by GitHub Pages from the `gh-pages` branch at https://mcdermottj639.github.io/Oculus/. Ship = push your branch, then run `tools/deploy.sh`. It publishes `main` at the site root (production) and `realism` under `/lab/` (the lab). Never push a branch straight onto `gh-pages`, and never put lab work at the root without Jack's approval. WebXR needs HTTPS, which Pages provides.
 - `src/panel.js` draws each panel on a 2D canvas used as a texture; hit tests map ray UVs back to canvas regions.
 - `src/rooms.js` builds the four rooms (Operations, Investments, Sports, Study) and says where each room's screens go (`SPOTS`). Shells, skylines and light are drawn in code; furniture is the CC0 KayKit Furniture Bits pack in `assets/furniture/`.
-- `src/realroom.js` is the Build 1.4 realism lab: a realistic Investments room in three looks (`?look=a|b|c`), CC0 assets in `assets/real/`.
 - `src/live.js` reads live data, read only, from files Jack's other apps already publish on the same site. It never requests Portfolio's encrypted `data.json` and never copies data into this repo.
 - `src/views.js` draws every screen. `src/content.js` holds app links and the FP513 study cards.
 - `src/main.js` is the scene, input (controllers, hand pinch, mouse), screen placement and focus, modes and the headset test log.

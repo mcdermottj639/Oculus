@@ -2,18 +2,6 @@
 
 Dated record of choices that are easy to forget. Newest first.
 
-## 2026-12-03 · Build 1.4 lab: realism overhaul, Investments room only
-- Jack froze new features: the goal is a premium, realistic room. One exceptional room before four.
-- Three looks of the Investments room, chosen with `?look=a|b|c` (`src/realroom.js`). Without the parameter the old room shows, so nothing changes until a look is approved.
-  A Skyline penthouse (night Shanghai skyline, dark wood, black marble). B Walnut library (warm, enclosed). C Daylight trading floor (white stone, concrete).
-- Assets are CC0 only: Poly Haven models and panoramas, ambientCG surfaces (`assets/real/CREDITS.txt`). Nothing bought.
-- Rendering is Quest-minded: one photo sphere for the view, image-based light from the same photo, 4 lights, ACES tone mapping in this room only.
-  Light pools, wall washes and contact shadows are painted once ("baked"); no real-time shadows or reflections.
-- Measured per look (desktop, scene count): about 100 meshes, 155k triangles, 4 lights, 65 textures at 1K. Quest frame rate not yet measured.
-- The panorama photos are taken at street level, so the ground half is replaced with a mirrored, darkened river; the room reads as a high floor over the water.
-- The two chart screens bend into one curved display bay in the media wall. Screens are now 93% opaque for readability, and the move handle is larger and says "Hold to move".
-- Saved screen positions are kept per look.
-
 ## 2026-12-03 · Build 1.3: chart wall and glass screens
 - Jack's headset review: 1.2 looked cartoony and Investments needed real charts.
 - Every screen is now dark glass (see-through, lit edge, light text) instead of a white tablet. Main buttons are blue.

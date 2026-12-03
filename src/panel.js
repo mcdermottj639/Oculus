@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 // Dark glass: light text on a see-through dark face. `face` stays solid because it is also the ink on light fills.
 export const C = {
-  glass: 'rgba(9,14,28,0.93)', accent: '#3566d6', edge: 'rgba(150,190,255,0.35)',
+  glass: 'rgba(9,14,28,0.80)', accent: '#3566d6', edge: 'rgba(150,190,255,0.35)',
   face: '#0b1222', face2: 'rgba(255,255,255,0.08)', line: 'rgba(170,195,240,0.24)',
   ink: '#eef3ff', soft: '#9fb0d2', white: 'rgba(255,255,255,0.06)',
   need: '#ffc46b', needBg: 'rgba(255,180,84,0.18)',
@@ -29,27 +29,13 @@ export class Panel {
     this.tex = new THREE.CanvasTexture(this.canvas);
     this.tex.colorSpace = THREE.SRGBColorSpace;
     this.tex.anisotropy = 4;
-    const mat = new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, side: THREE.DoubleSide, toneMapped: false });
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h, 1, 1), mat);
-    this.curve = 0;
+    const mat = new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, side: THREE.DoubleSide });
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
     this.mesh.userData.panel = this;
     this.regions = [];
     this.hoverId = null;
     this.focused = false;
     mat.depthWrite = false; // glass: whatever is behind shows through softly
-  }
-
-  // Bend the screen around the viewer: span is the angle it covers (0 = flat). UVs stay put, so taps still land.
-  setCurve(span) {
-    if (Math.abs(span - this.curve) < 1e-4) return;
-    this.curve = span;
-    const g = new THREE.PlaneGeometry(this.w, this.h, span ? 48 : 1, 1);
-    if (span) {
-      const r = this.w / span, pos = g.attributes.position;
-      for (let i = 0; i < pos.count; i++) { const a = pos.getX(i) / r; pos.setX(i, r * Math.sin(a)); pos.setZ(i, r * (1 - Math.cos(a))); }
-      g.computeVertexNormals();
-    }
-    this.mesh.geometry.dispose(); this.mesh.geometry = g;
   }
 
   get W() { return this.canvas.width; }
@@ -70,11 +56,9 @@ export class Panel {
     }
     if (this.grab) {
       // Grab bar along the top edge: hold here to move the panel.
-      // Move handle along the top edge: point at it, hold the trigger (or pinch) and move your hand.
-      this.regions.push({ id: '__grab', x: 0, y: 0, w: this.W - 110, h: 72, action: 'grab' });
-      const grabOn = this.hoverId === '__grab';
-      roundRect(ctx, this.W / 2 - 110, 16, 220, 18, 9); ctx.fillStyle = grabOn ? C.lamp : 'rgba(200,215,245,0.45)'; ctx.fill();
-      if (grabOn) text(ctx, 'Hold to move', this.W / 2, 66, { size: 22, weight: 600, color: C.lamp, align: 'center' });
+      this.regions.push({ id: '__grab', x: 0, y: 0, w: this.W - 110, h: 56, action: 'grab' });
+      ctx.fillStyle = this.hoverId === '__grab' ? C.soft : C.line;
+      roundRect(ctx, this.W / 2 - 60, 18, 120, 10, 5); ctx.fill();
       // Focus button, top right: brings this screen up close, or sends it back.
       const fx = this.W - 96, fy = 16, fs = 64, on = this.hoverId === '__focus';
       roundRect(ctx, fx, fy, fs, fs, 16); ctx.fillStyle = this.focused ? C.lamp : on ? C.line : C.face2; ctx.fill();
