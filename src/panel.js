@@ -23,11 +23,11 @@ const DISPLAY = '"Space Grotesk","Segoe UI",system-ui,sans-serif';
 
 export class Panel {
   // id: stable key for saved layout. w/h: size in meters. px: canvas width in pixels.
-  constructor({ id, w, h, px = 1024, draw, bg = C.glass, radius = 36, grab = true }) {
+  constructor({ id, w, h, px = 1024, draw, bg = C.glass, radius = 36, grab = true, maxPx = 4096 }) {
     this.id = id; this.w = w; this.h = h; this.draw = draw; this.bg = bg; this.radius = radius; this.grab = grab;
     // Draw in logical pixels (lw × lh) but back the canvas at SS× that, so text stays sharp up close and in the headset.
     this.lw = px; this.lh = Math.round(px * h / w);
-    this.ss = Math.min(PANEL_SS, 4096 / Math.max(this.lw, this.lh));
+    this.ss = Math.min(PANEL_SS, maxPx / Math.max(this.lw, this.lh)); // maxPx keeps very wide screens cheap to redraw and upload
     this.canvas = document.createElement('canvas');
     this.canvas.width = Math.round(this.lw * this.ss);
     this.canvas.height = Math.round(this.lh * this.ss);

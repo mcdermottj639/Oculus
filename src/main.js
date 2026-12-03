@@ -5,13 +5,14 @@ import { Panel, C, text } from './panel.js';
 import { APPS, appById, CARDS } from './content.js';
 import { live, onLive, loadLive } from './live.js';
 import { makeViews } from './views.js';
+import { makeInvestViews, tickerItems } from './invest.js';
 import { buildRooms, SPOTS } from './rooms.js';
 import { LOOK, LOOKS, LOOK_IDS } from './realroom.js';
 
-const BUILD_BASE = '1.4.2-lab';
+const BUILD_BASE = '1.5.0-lab';
 const buildId = () => `${BUILD_BASE}-${state.look}`; // test rows record which look was on screen
 const LOOK_SHORT = { a: 'Penthouse', b: 'Library', c: 'Daylight' };
-const LAYOUT_KEY = 'shq.layout.v2';
+const LAYOUT_KEY = 'shq.layout.v3'; // v3: the Investments room has new screens, so older saved positions no longer apply
 const LOG_KEY = 'shq.testlog.v1';
 const EYE = 1.2; // the seated eye height the rooms are designed around, in metres
 
@@ -82,7 +83,8 @@ let rooms = null; // built after the furniture loads; screens work before that
 const ZONES = [['ops', 'Operations'], ['invest', 'Investments'], ['sports', 'Sports'], ['study', 'Study']];
 const SCREENS = {
   ops: [['needs', 900, 850], ['health', 1100, 1028], ['today', 900, 850]],
-  invest: [['apexChart', 1400, 900], ['agenticChart', 1400, 900], ['apex', 1100, 1028], ['agentic', 1100, 1028], ['detail', 1100, 1028]],
+  // left to right as you sit: Apex (paper) · the hero market wall · Agentic · and the research desk in front
+  invest: [['apex', 1200, 1200], ['hero', 2000, 840, 3200], ['agentic', 1200, 1200], ['desk', 1400, 700]],
   sports: [['board', 1600, 907], ['game', 1100, 1028]],
   study: [['deck', 1100, 1028], ['session', 900, 850]],
 };
@@ -105,12 +107,12 @@ const act = {
   },
   resetTimer() { Object.assign(state.timer, { left: state.timer.total, running: false }); redrawZone(); },
 };
-const views = makeViews({ state, act });
+const views = { ...makeViews({ state, act }), ...makeInvestViews({ state, act }) };
 
 const panels = {};      // id → Panel
 const zoneOf = {};      // id → zone
-for (const [zone, list] of Object.entries(SCREENS)) for (const [id, px, ph] of list) {
-  const p = new Panel({ id, w: 1, h: ph / px, px, draw: views[id] });
+for (const [zone, list] of Object.entries(SCREENS)) for (const [id, px, ph, maxPx] of list) {
+  const p = new Panel({ id, w: 1, h: ph / px, px, draw: views[id], maxPx });
   p.goal = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: 1 };
   p.mesh.visible = false;
   panels[id] = p; zoneOf[id] = zone; stage.add(p.mesh);
@@ -143,10 +145,11 @@ const dock = new Panel({ id: 'dock', w: 0.84, h: 0.84 * 364 / 1100, px: 1100, bg
 stage.add(dock.mesh);
 
 // the look's name, big, above the chart wall, so every headset screenshot says which look it is
-const banner = new Panel({ id: 'lookBanner', w: 1.6, h: 0.2, px: 1280, grab: false, radius: 28, draw: (ctx, p) => {
-  text(ctx, `LOOK ${state.look.toUpperCase()}  ·  ${LOOKS[state.look].name.toUpperCase()}`, p.W / 2, p.H / 2 + 22, { size: 62, weight: 600, color: C.lamp, align: 'center', display: true });
+const banner = new Panel({ id: 'lookBanner', w: 0.52, h: 0.16, px: 520, grab: false, radius: 28, draw: (ctx, p) => {
+  text(ctx, `LOOK ${state.look.toUpperCase()}`, p.W / 2, p.H / 2 + 34, { size: 96, weight: 600, color: C.lamp, align: 'center', display: true });
 } });
-banner.mesh.position.set(0, 2.88, -3.3);
+// in the bay's top-left corner, in the gap between the Apex screen and the market wall (the full name is on the dock)
+banner.mesh.position.set(-3.44 * Math.sin(0.655), 2.66, -3.44 * Math.cos(0.655)); banner.mesh.rotation.y = 0.655;
 banner.mesh.visible = false;
 stage.add(banner.mesh);
 
@@ -161,10 +164,8 @@ function defaultSpot(id) {
   if (space() === 'room') return spot;
   // mixed reality: the room's screens side by side in an arc at eye level, spaced so none overlap
   const ids = SCREENS[zone].map(s => s[0]), R = ids.length > 3 ? 1.5 : 1.3, GAP = 0.08;
-  const wOf = k => (k === 'board' ? 1.3 : /Chart$/.test(k) ? 1.0 : Math.min(SPOTS[zone][k].w, 0.86));
-  // in Investments each chart sits next to its own table; other rooms keep their order
-  const charts = ids.filter(k => /Chart$/.test(k)), rest = ids.filter(k => !/Chart$/.test(k));
-  const row = charts.length ? [rest[0], ...charts, ...rest.slice(1)] : ids; // Apex table · Apex chart · Agentic chart · Agentic table · detail
+  const wOf = k => (k === 'board' || k === 'hero' ? 1.3 : Math.min(SPOTS[zone][k].w, 0.86));
+  const row = ids; // Investments: Apex · market wall · Agentic · research desk
   const angs = []; let t = 0;
   row.forEach((k, j) => { if (j) t += ((wOf(row[j - 1]) + wOf(k)) / 2 + GAP) / R; angs.push(t); });
   const a = angs[row.indexOf(id)] - t / 2;
@@ -174,8 +175,9 @@ function defaultSpot(id) {
 function setGoal(p) {
   const d = defaultSpot(p.id), saved = layout.t[slot(p.id)];
   if (state.focus === p.id) {
-    const wide = p.id === 'board';
-    p.goal.p.set(0, EYE + 0.04, wide ? -1.35 : -1.0);
+    const wide = p.id === 'board' || p.id === 'hero';
+    // the market wall comes up higher so the research desk in front of you never covers it
+    p.goal.p.set(0, EYE + (p.id === 'hero' ? 0.3 : 0.04), p.id === 'hero' ? -1.5 : wide ? -1.35 : -1.0);
     p.goal.q.identity();
     p.goal.s = (wide ? 1.8 : 1.05) * state.scale;
   } else {
@@ -503,9 +505,7 @@ async function checkSupport() {
 // ---------- live data ----------
 onLive(() => {
   redrawZone();
-  if (rooms && live.paper.state === 'ok') {
-    rooms.setTicker(live.paper.data.qualified.slice(0, 12).map(q => `${q.sym}  $${Number(q.last).toFixed(2)}  R/R ${Number(q.rr).toFixed(1)}`).join('    ·    ') + '    ·    APEX PAPER SCAN');
-  }
+  if (rooms) rooms.setTicker(tickerItems());
 });
 loadLive();
 setInterval(() => { if (document.visibilityState === 'visible') loadLive(); }, 10 * 60 * 1000);
@@ -562,6 +562,6 @@ window.__shq = {
   view(yaw, pitch = -0.08) { yawPitch.yaw = yaw; yawPitch.pitch = pitch; camera.rotation.set(pitch, yaw, 0, 'YXZ'); },
   status: () => ({ look: state.look, dock: state.dock, busy: state.lookBusy, built: rooms?.real?.id ?? null, name: rooms?.real?.name ?? null, build: buildId() }),
 };
-function onLiveNow() { if (live.paper.state === 'ok') rooms.setTicker(live.paper.data.qualified.slice(0, 12).map(q => `${q.sym}  $${Number(q.last).toFixed(2)}  R/R ${Number(q.rr).toFixed(1)}`).join('    ·    ') + '    ·    APEX PAPER SCAN'); }
-Object.assign(window.__shq, { state, panels, dock, live, toggleFocus, enterXR, recenter });
+function onLiveNow() { rooms.setTicker(tickerItems()); }
+Object.assign(window.__shq, { state, panels, dock, live, toggleFocus, enterXR, recenter, camera, renderer, scene });
 Object.defineProperty(window.__shq, 'rooms', { get: () => rooms });

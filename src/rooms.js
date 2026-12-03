@@ -13,23 +13,15 @@ const arc = (a, r, y, w) => ({ p: [r * Math.sin(a), y, -r * Math.cos(a)], ry: -a
 export const SPOTS = {
   ops: { needs: arc(-0.72, 3.3, 1.85, 1.75), health: arc(0, 3.5, 1.9, 2.3), today: arc(0.72, 3.3, 1.85, 1.75) },
   invest: {
-    // the chart wall faces you; the two tables sit either side, angled in
-    apexChart: { p: [-1.22, 1.95, -3.3], ry: 0.14, rx: 0, w: 2.35 }, agenticChart: { p: [1.22, 1.95, -3.3], ry: -0.14, rx: 0, w: 2.35 },
-    apex: arc(-1.02, 2.9, 1.75, 1.55), agentic: arc(1.02, 2.9, 1.75, 1.55),
-    detail: { p: [0, 0.86, -0.72], ry: 0, rx: -0.85, w: 0.7 },
+    // Jack's target layout: the hero market wall curves across the bay in front, Apex (paper) on the left, Agentic on the right,
+    // the research desk at desk height in front of you. Sizes are chosen with the type sizes in invest.js (body text ≈ 1.5°).
+    hero: { ...arc(0, MEDIA.R, MEDIA.y, MEDIA.heroW), curve: MEDIA.heroW / MEDIA.R },
+    apex: arc(-1.07, 2.7, 1.74, 1.9), agentic: arc(1.07, 2.7, 1.74, 1.9),
+    desk: { p: [0, 0.95, -0.74], ry: 0, rx: -0.9, w: 1.0 },
   },
   sports: { board: { p: [0, 2.05, -4.2], ry: 0, rx: 0, w: 4.7 }, game: { p: [2.9, 1.45, -2.3], ry: -0.85, rx: 0, w: 1.4 } },
   study: { deck: { p: [0, 0.86, -0.72], ry: 0, rx: -0.85, w: 0.7 }, session: { p: [1.45, 1.6, -2.1], ry: -0.5, rx: 0, w: 1.3 } },
 };
-
-// Build 1.4 lab looks (the lab always shows one): the two chart screens curve together into the media wall's bay; the tables stay at the sides.
-{
-  const a = MEDIA.span / 2 + MEDIA.gap / 2;
-  Object.assign(SPOTS.invest, {
-    apexChart: { ...arc(-a, MEDIA.R, MEDIA.y, MEDIA.R * MEDIA.span), curve: MEDIA.span },
-    agenticChart: { ...arc(a, MEDIA.R, MEDIA.y, MEDIA.R * MEDIA.span), curve: MEDIA.span },
-  });
-}
 
 // ---------- small helpers ----------
 function tex(w, h, draw, repeat) {
@@ -242,7 +234,7 @@ export async function buildRooms(renderer) {
     // brass picture lights and a lit shelf line on the feature wall
     strip(g, 8.6, 0.03, 0.05, '#ffb45c', [0, 3.5, -3.55]);
     strip(g, 8.6, 0.03, 0.05, '#ffb45c', [0, 0.32, -3.55]);
-    // desk with the tilted analysis console (the screen itself is placed by SPOTS.invest.detail)
+    // desk with the tilted analysis console (the screen itself is placed by SPOTS.invest.desk)
     put(g, 'table_medium_long', [0, 0, -1.25], { s: [0.86, 0.74, 0.52], tint: '#b08a6a' });
     put(g, 'lamp_table', [-1.0, 0.74, -1.52], { s: 0.34, tint: '#e0c8a0' });
     pool(g, 'rgba(255,190,110,0.45)', 0.7, [-1.0, 0.745, -1.5]);
@@ -326,7 +318,7 @@ export async function buildRooms(renderer) {
     }
     real = r;
     tickers.length = 0; tickers.push(...(r ? [r.ticker] : stylisedTickers));
-    if (tickTex) for (const t of tickers) { t.material.map = tickTex; t.material.color.set('#ffffff'); t.material.needsUpdate = true; }
+    if (tickTex) for (const t of tickers) { t.material.map = tickTex; t.material.color.set('#ffffff'); t.material.needsUpdate = true; fitTicker(t); }
     if (current) setZone(current);
     return r;
   }
@@ -334,18 +326,22 @@ export async function buildRooms(renderer) {
 
   for (const g of Object.values(zones)) { g.visible = false; if (g.parent !== root) root.add(g); }
 
-  // ticker text is drawn once per data change, then scrolled by shifting the texture
-  function setTicker(str) {
-    if (!tickers.length) return;
+  // ticker text is drawn once per data change, then scrolled by shifting the texture. items: [[text, colour], ...]
+  const TICK_W = 4096, TICK_H = 128;
+  const fitTicker = t => { const g = t.geometry.parameters; tickTex.repeat.x = Math.min(1, (g.width / g.height) / (TICK_W / TICK_H)); }; // show it undistorted
+  function setTicker(items) {
+    if (!tickers.length || !items?.length) return;
     tickTex?.dispose();
-    tickTex = tex(4096, 128, (c, w, h) => {
+    tickTex = tex(TICK_W, TICK_H, (c, w, h) => {
       c.fillStyle = '#05070c'; c.fillRect(0, 0, w, h);
-      c.font = '600 64px "Space Grotesk","Segoe UI",sans-serif'; c.fillStyle = '#ffb454'; c.textBaseline = 'middle';
-      let x = 0; const s = str + '     ';
-      const sw = c.measureText(s).width || 1;
-      while (x < w) { c.fillText(s, x, h / 2 + 4); x += sw; }
+      c.font = '600 72px "Space Grotesk","Segoe UI",sans-serif'; c.textBaseline = 'middle';
+      const GAP = 34, total = items.reduce((t, [s]) => t + c.measureText(s).width + GAP, 0) || 1;
+      const k = w / (Math.max(1, Math.round(w / total)) * total); // squeeze or stretch a hair so the loop joins cleanly
+      c.save(); c.scale(k, 1);
+      for (let x = 0; x < w / k - 1; ) for (const [s, col] of items) { c.fillStyle = col; c.fillText(s, x, h / 2 + 4); x += c.measureText(s).width + GAP; }
+      c.restore();
     }, [0.5, 1]);
-    for (const t of tickers) { t.material.map = tickTex; t.material.color.set('#ffffff'); t.material.needsUpdate = true; }
+    for (const t of tickers) { t.material.map = tickTex; t.material.color.set('#ffffff'); t.material.needsUpdate = true; fitTicker(t); }
   }
 
   function setZone(id) {

@@ -46,6 +46,16 @@ async function loadPaper() {
     const bySector = {};
     for (const p of q) bySector[p.sector] = (bySector[p.sector] || 0) + 1;
     const setups = d.funnel?.setupMatches ?? {};
+    // every name the scan priced today (qualified, near, emerging), for last prices and ATR
+    const bySym = {};
+    for (const list of [d.ranked?.emerging, d.ranked?.near, q]) for (const x of list ?? []) bySym[x.sym] = x;
+    // the paper record: names frozen each Monday, with their daily [date, open, low, close] rows since entry
+    const marks = d.marks ?? [];
+    const positions = (d.cohorts ?? []).flatMap(c => (c.picks ?? []).filter(k => k.status === 'entered').map(k => ({
+      sym: k.sym, w: k.w, stop: k.stop, tp1: k.tp1, entryPx: k.entryPx, entryDate: k.entryDate, theme: k.theme, cohort: c.asOf,
+      path: d.paths?.[c.asOf]?.[k.sym] ?? null,
+      mark: marks.find(m => m.sym === k.sym && m.asOf === c.asOf) ?? null,
+    })));
     live.paper = {
       state: 'ok',
       data: {
@@ -56,6 +66,11 @@ async function loadPaper() {
         qualifiedCount: d.funnel?.qualified ?? q.length,
         batch: d.batch ?? null,
         bySector: Object.entries(bySector).sort((a, b) => b[1] - a[1]),
+        bySym, positions, marks,
+        cohortCount: (d.cohorts ?? []).length,
+        metrics5: d.metrics?.['5'] ?? null,
+        techBatchPct: d.concentration?.techBatchPct ?? d.batch?.techBatchPct ?? null,
+        quoteBasis: d.quoteBasis ?? '',
       },
     };
   } catch (e) { live.paper = { state: 'error', error: String(e.message || e) }; }
@@ -65,9 +80,15 @@ async function loadPaper() {
 async function loadAgentic() {
   try {
     const d = await getJSON(SRC.agentic);
-    const names = (d.names ?? []).map(n => ({ ticker: n.ticker, sector: n.sector, weightPct: n.weightPct, entry: n.entry, stop: n.stop, target: n.target, thesis: n.thesis }))
-      .sort((a, b) => (b.weightPct || 0) - (a.weightPct || 0));
-    live.agentic = { state: 'ok', data: { asOf: d.asOf, names } };
+    // The entry is published as text ("465-480 (spot 475.46; ...)"): read the zone and the spot price out of it.
+    const n2 = v => (v == null ? null : Number(v));
+    const names = (d.names ?? []).map(n => {
+      const e = String(n.entry ?? '').replace(/,/g, '');
+      const z = e.match(/\$?(\d+(?:\.\d+)?)\s*-\s*\$?(\d+(?:\.\d+)?)/), sp = e.match(/spot\s*[~$]?(\d+(?:\.\d+)?)/) || e.match(/\$(\d+(?:\.\d+)?)\s*spot/);
+      return { ticker: n.ticker, sector: n.sector, weightPct: n.weightPct, entry: n.entry, stop: n.stop, target: n.target, thesis: n.thesis,
+        drivers: n.drivers ?? [], phaseOut: !!n.phaseOut, zoneLo: z ? n2(z[1]) : null, zoneHi: z ? n2(z[2]) : null, spot: sp ? n2(sp[1]) : null };
+    }).sort((a, b) => (b.weightPct || 0) - (a.weightPct || 0));
+    live.agentic = { state: 'ok', data: { asOf: d.asOf, names, megacapPct: d.construction?.exposure?.['megacap-tech']?.direct ?? null, indexPct: d.construction?.indexPct ?? null } };
   } catch (e) { live.agentic = { state: 'error', error: String(e.message || e) }; }
 }
 

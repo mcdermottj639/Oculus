@@ -2,6 +2,16 @@
 
 Dated record of choices that are easy to forget. Newest first.
 
+## 2026-12-03 · Build 1.5 lab: Investments room in four screens
+- The room follows Jack's target layout: hero market wall (centre), Apex paper (left, amber), Agentic (right, cyan),
+  research desk (front). Code: `src/invest.js`. One selection drives the wall and the desk; either side can set it.
+- Type sizes are derived from each screen's width and distance: body about 1.5°, labels about 1.1°, headline about 3×.
+- No price history is published anywhere this site may read, so the wall draws price levels, real daily bars for paper
+  positions, and for candidates a labelled "typical range" calculated from ATR. It never draws an invented price line.
+- Agentic Performance and Activity are visible as locked tabs until the encrypted, passphrase-opened file exists.
+- Evidence comes from `tools/shots.mjs`: fixed cameras, live files replayed from outside the repo, Quest-density shots
+  (25 px per degree), real mouse clicks on every control. Before/after images live in `docs/lab/<build>/`.
+
 ## 2026-12-03 · Jack strengthens the lab brief
 - Investments room layout set (concept: `docs/investments-layout-target.png`): ticker band, hero market wall in
   the centre, Apex left, Agentic right, research desk in front. Finish it to an impressive standard before other rooms.

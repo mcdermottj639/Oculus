@@ -37,7 +37,7 @@ export const LOOK_IDS = Object.keys(LOOKS);
 
 // Room box: you sit at the origin facing -z. The chart wall curves around you at R.
 const W = 9, ZF = -3.75, ZB = 4.5, H = 3.3, R = 3.45;
-export const MEDIA = { R, y: 1.95, span: 0.68, gap: 0.02 };
+export const MEDIA = { R, y: 1.95, span: 0.68, gap: 0.02, heroW: 3.9 }; // span/gap size the bay; heroW is the market wall's width along the curve
 
 const texLoader = new THREE.TextureLoader();
 const cache = {};
@@ -190,8 +190,9 @@ export async function buildRealInvest(renderer, lookId) {
   // credenza under the screens
   const cab = place(g, M.modern_wooden_cabinet, [0, 0, -3.05], { ry: 0, s: 1, envI: L.envI });
   const cabTop = cab ? new THREE.Box3().setFromObject(cab).max.y : 0.6;
-  place(g, M.marble_bust_01, [0.75, cabTop, -3.1], { s: 0.9, shadow: 0 });
-  place(g, M.brass_vase_01, [-0.75, cabTop, -3.1], { s: 1.2, shadow: 0 });
+  // nothing on the credenza may rise into the market wall as seen from the seat: the bust stays low, the tall vase lives by the window
+  place(g, M.marble_bust_01, [0.75, cabTop, -3.1], { s: 0.78, shadow: 0 });
+  place(g, M.brass_vase_01, [-4.2, L.glass.left ? 0.42 : 0, -2.2], { s: 1.2, shadow: L.glass.left ? 0 : 1 });
 
   // ---------- the desk ----------
   const topM = pbr(L.desk.top, { rep: 1.2, tint: L.desk.top === 'Wood049' ? '#a07a5a' : '#ffffff', polish: 0.45, envI: L.envI * 0.5 });
@@ -249,8 +250,8 @@ export async function buildRealInvest(renderer, lookId) {
   }
 
   // ticker strip on the band above the bay
-  const ticker = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.16), new THREE.MeshBasicMaterial({ color: '#000000', toneMapped: false }));
-  ticker.position.set(0, MEDIA.y + 1.12, ZF + 0.08); g.add(ticker);
+  const ticker = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 0.2), new THREE.MeshBasicMaterial({ color: '#000000', toneMapped: false }));
+  ticker.position.set(0, MEDIA.y + 1.13, ZF + 0.08); g.add(ticker);
 
   g.userData = { sky: null, hemi: ['#000000', '#000000', 0], sun: ['#000000', 0], real: true };
   return { group: g, env, ticker, exposure: L.exposure, name: L.name };

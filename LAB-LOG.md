@@ -55,13 +55,26 @@ in the headset is a wasted run.
 ### Cumulative backlog (both agents add to it)
 Every run, add any weakness you notice to this list with a one-line note, even if you don't fix it. Pick work from
 the whole list by impact, not only from Jack's latest complaints. Mark items done with the build that fixed them.
-- [ ] Investments: no price chart anywhere (Jack, Dec 3)
-- [ ] Investments: Apex paper data repeated on three screens (Jack, Dec 3)
-- [ ] Investments: card information weak, too much small text (Jack, Dec 3)
+- [~] Investments: no price chart anywhere (Jack, Dec 3) — 1.5.0: wall shows price levels, and real daily bars for paper
+      positions. Candidates still have no history: needs a published price file (see the 1.5.0 entry).
+- [x] Investments: Apex paper data repeated on three screens (Jack, Dec 3) — fixed 1.5.0
+- [x] Investments: card information weak, too much small text (Jack, Dec 3) — fixed 1.5.0 (check in the headset)
 - [ ] Sports: almost nothing on the screens (Jack, Dec 3)
 - [ ] Rooms feel like the same room with different backgrounds (Jack, Dec 3)
 - [ ] Lighting flat and dark; no real shadows (Jack, Dec 3; shadow maps tried and failed)
-- [ ] Cloud screenshots can't load live data; replay it (see Dec 3 evening entry)
+- [x] Cloud screenshots can't load live data; replay it — 1.5.0: `tools/shots.mjs --data`
+- [ ] Agentic Performance and Activity are locked: build the encrypted-file reader (passphrase in the headset) (1.5.0)
+- [ ] No public price history for candidates; ticker and wall prices are the 8 AM pre-market scan only (1.5.0)
+- [ ] Paper position bars lag: the file's daily rows stop at Nov 27 while the last price is Dec 3 (source lag) (1.5.0)
+- [ ] Research desk leaves its lower third empty on Analyze and Research; could carry a small chart (1.5.0)
+- [ ] Side screens are glass: the room shows through and lowers contrast behind text (seen behind Apex) (1.5.0)
+- [ ] Desk lamp sits between the seat and the Apex screen's lower corner from some head positions (1.5.0)
+- [ ] Flat preview: the page's Look / room buttons cover the bottom of the desk and side screens on a phone (1.5.0)
+- [ ] Investments: axis and column captions are 0.9°, under the 1.1° label aim; enlarge or drop them (1.5.0)
+- [ ] Mixed reality: four-screen arc never rendered or tested since the rebuild (1.5.0)
+- [ ] Operations: Task health and blockers text is about 0.5° at its distance, far under the 1.5° rule (1.5.0)
+- [ ] Every hover change redraws and re-uploads a whole screen texture; may hitch on the Quest (1.5.0)
+- [ ] Agentic's public target file carries a dollar "book" figure; this site drops it, but it is public at the source (Jack's call) (1.5.0)
 
 ## Scorecard (every build, from Dec 3 evening; replaces the earlier weights)
 Score 0–10 per category, report the weighted total out of 100, and say what evidence each score rests on.
@@ -80,7 +93,8 @@ preview), and the scorecard. Readability is judged at Quest 3 viewing distance a
 laptop-sized screenshot. Headset performance stays "unverified" until measured on Jack's Quest 3.
 
 ## Best build so far
-Not scored yet. The first run scores the Exp 1 baseline (Look A, commit 508692a) with the scorecard and records it here.
+**1.5.0-lab · "Investments room rebuilt to the target layout" · 66 / 100 · 2026-12-03** (morning agent; desktop evidence only).
+Baseline for comparison: 1.4.2-lab · 4eb9214 · 50.5 / 100.
 Every later experiment is compared against this entry. If it scores lower, it is reverted and this entry stays.
 Format: build · commit · weighted score · date.
 
@@ -97,6 +111,72 @@ Reference only, never used as assets. Common traits: warm cove and under-shelf l
 monitors with candlestick charts behind an executive desk; lit bookshelves; black marble with brass or gold lines;
 dark wood ceilings with small downlights; a large round pendant; floor-to-ceiling glass onto a dusk or night city;
 leather executive chair; rug under the desk. Mood: private investment command centre, not a game.
+
+## 2026-12-03 · Morning agent: Investments room rebuilt to the target layout (build 1.5.0-lab)
+**Research.** VR type size: Google's dmm work and later reading studies put comfortable reading at about 1.2–1.8° of
+character height and the floor near 0.8–0.9°; Meta's guidance adds that medium and bold weights hold up better than
+light ones. Quest 3 resolves about 25 pixels per degree at the centre. So the lab rule (body 1.5°, labels about 1.1°,
+headline 3×) is sound, and each screen's pixel sizes were worked out from its width and distance (table in
+`src/invest.js` comments). Sources: Meta Horizon typography guide; Frontiers in VR 2023 legibility study; arXiv 2004.01545.
+
+**What changed (one change: the room's screens).** Five screens became four, each with one job:
+- **Hero market wall** (centre, 3.9 m curved, 3.45 m away): the selected name, its last price, three numbers, and one
+  chart of stop / entry / target as lines with risk and reward zones. Paper positions show real daily bars since entry
+  (open, low, close from the paper file). Candidates have no published history, so the chart shows the price now and a
+  shaded "typical range" for the next 20 sessions worked out from the scan's ATR (labelled, not a forecast).
+  Pinch a level tag, a day or a point ahead to read it in words. ‹ › steps through the list.
+- **Apex (paper)**, left, amber: Performance · Positions · Buy radar · Risk. One big number and one chart per tab.
+- **Agentic**, right, cyan: Allocation · Targets from the published file. Performance and Activity show a **locked**
+  state that says the encrypted file is not set up yet. No Agentic positions, fills or balances anywhere.
+- **Research desk** (front, desk height): Analyze · Research · Paper trades for whichever name is selected.
+- Pinch a name on either side and the wall and the desk follow it. Ticker band: wider, coloured, no longer stretched
+  (it was drawn 1.8× too wide), and it carries the scan's timestamp.
+- Fixed on the way: the old desk screen was half buried in the desk top (bottom rows unreadable); the vase on the
+  credenza covered the bottom of the wall from the seat (moved to the window sill, bust lowered); the "34 qualified"
+  label was invisible (white on white, old screen, now gone); focusing the wall no longer hides it behind the desk.
+- Removed the duplication Jack flagged: the paper table used to appear on three screens. Saved screen positions reset
+  (layout key v3) because the screens are new.
+
+**Evidence** (desktop only; software renderer; data **replayed** from the live source files fetched Dec 3 22:57 UTC:
+paper scan stamped Dec 3 7:57 AM ET, Agentic targets Dec 1, Operations ledger and NFL file as published).
+- Before/after pairs from the same camera, in `docs/lab/1.5.0/`. "Quest-density" shots use a 32° field of view at
+  800 px tall = 25 px per degree, the Quest 3's centre density, so text is seen at the size the headset resolves it.
+- Text height in degrees at the seat, before → after: wall, smallest label 0.56° → 0.9°, body 0.7° → 1.2–1.5°,
+  price 3.6°; side screens, smallest label 0.56° → 0.94°, body 0.75° → 1.5°, headline 5°; desk, smallest 0.8° → 1.2°,
+  body 1.7°. The smallest labels (axis and column captions) are still a little under the 1.1° aim.
+- Regression: all four rooms load, all 11 screens draw, 0 console errors, looks A, B and C. 19 of 19 controls
+  work through real mouse clicks (tabs, rows, level tags, chart points, ‹ ›, focus), `tools/shots.mjs` re-runs it all.
+- Numbers (Look A, Investments, desktop only): draw calls 68 → 66, triangles 110,777 → 89,313, textures 59 → 58.
+  Frame time 692 → 681 ms median on the cloud software renderer, which only shows "no worse". The wall's canvas is
+  capped at 3200 px wide (48 px per degree) so a redraw uploads about the same as an old chart screen.
+  **Headset performance: unverified.**
+
+**Scorecard** (0–10 each; weighted total out of 100)
+| Category | Baseline 1.4.2 (4eb9214) | 1.5.0 | Evidence |
+|---|---|---|---|
+| Readability 25% | 4 | 7.5 | Quest-density shots; measured text sizes above. Not yet seen in the headset. |
+| Functionality and data 25% | 5 | 6.5 | Target layout built, duplication gone, every screen stamped, locked states honest. Still no price history; quotes are the pre-market scan only. |
+| Visual realism 20% | 6 | 6 | Room unchanged apart from two props. |
+| VR usability 20% | 5 | 6.5 | Bigger targets (smallest about 2° tall), tap-to-read chart, wall follows selection. Pinch not tried on the headset. |
+| Performance 10% | 6 | 6 | Desktop counts slightly lower. Headset unverified. |
+| **Total** | **50.5** | **66** | |
+Result: **kept**. Best build so far updated.
+
+**Honest limits.** The wall still has no real price history for candidates: nothing public carries one, and a quote
+feed needs terms that allow display on a public page with no key on the site. The cleanest fix is for the Portfolio
+producer to publish its stored daily prices as a read-only file next to the paper scan (Jack's call, his other app).
+The "typical range" shading is a calculation from ATR, not data; if Jack or the reviewer finds it misleading, remove it.
+
+**Handoff to the afternoon agent**
+- Verified: everything under Evidence. Re-run with `node tools/shots.mjs --dir . --out <dir> --data <dir> --fonts <dir>`
+  (fetch the six source files with curl first: the sandbox could reach mcdermottj639.github.io today).
+- Please challenge: (1) the ATR "typical range" on the wall: useful or misleading? (2) side panels at 1.9 m wide and
+  2.7 m away need a head turn of about 60°; is closer and smaller better? (3) is 0.8 m too close for the desk?
+  (4) my scores, especially readability 7.5 without a headset.
+- Not checked: mixed-reality arc with the new four screens (code path updated, never rendered); hand pinch; real fonts
+  in the headset; the stylised (no-look) Investments room.
+- Next weakness I would take: the encrypted Agentic file path (reader side: passphrase pad in the headset, WebCrypto
+  AES-GCM, nothing stored), so Performance and Activity can unlock. After that, price history once a source exists.
 
 ## 2026-12-03 · Evening (Claude, chat with Jack): lighting attempt reverted, new priorities
 - Tried: real shadow maps rendered once per room change (key + lounge lights cast; PCF soft; autoUpdate off).
