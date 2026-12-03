@@ -52,6 +52,18 @@ monitors with candlestick charts behind an executive desk; lit bookshelves; blac
 dark wood ceilings with small downlights; a large round pendant; floor-to-ceiling glass onto a dusk or night city;
 leather executive chair; rug under the desk. Mood: private investment command centre, not a game.
 
+## 2026-12-03 · Fix: A/B/C links opened the Operations room (build 1.4.1-lab, desktop only)
+- Bug (GPT's review of Jack's screen recording): the build label changed with ?look=, but every link opened the
+  Operations room, so A, B and C looked identical. The look only ever restyled the Investments room.
+- Fix: a ?look= link opens straight into that look's Investments room (phone and desktop skip the menu; the headset
+  still needs the Enter tap). A/B/C selector inside the workspace: a row above the room buttons on phone and desktop,
+  and a third row on the headset dock. Switching rebuilds nothing already built; all three looks preload.
+  The look's name shows at the top of the screen and on a banner above the chart wall. Test rows record the look.
+- Evidence: headless Chrome at 1280×800 and 390×844, same camera (front, left 0.9 rad, right −0.9 rad) per look.
+  Pixels changed between looks: A↔B 5–14%, A↔C and B↔C 16–54%. Switching in the room gives the same image as the
+  direct link (0.0% different). No console errors. Quest not tested.
+- Finding for Exp 2: A and B differ mostly in floor, desk and wall wood; at the front view they read as nearly the same room.
+
 ## 2026-12-03 · Exp 1: three fully modelled looks of the Investments room (desktop only)
 - Tried: real 3D room shell + CC0 furniture and materials + a photo sphere of the Shanghai Bund for the far view
   (ground half replaced by a mirrored river). Looks A penthouse, B walnut library, C daylight.

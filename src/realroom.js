@@ -1,4 +1,4 @@
-// Build 1.4 lab: a realistic Investments room in three looks, picked with ?look=a|b|c.
+// Build 1.4 lab: a realistic Investments room in three looks. ?look=a|b|c opens that look's room; the A/B/C selector switches in place.
 // Everything is CC0: furniture from Poly Haven, surfaces from ambientCG, the skyline from Poly Haven's Shanghai Bund panorama.
 // Quest-minded: one photo sphere for the view, image-based light from that same photo, a few real lights,
 // and "baked" light pools and contact shadows painted once instead of real-time shadows.
@@ -31,7 +31,9 @@ export const LOOKS = {
     hemi: ['#dfeaff', '#6a6258', 1.1], warm: 0.4,
   },
 };
-export const LOOK = (() => { const l = new URLSearchParams(location.search).get('look'); return LOOKS[l] ? l : null; })();
+// the look asked for in the address (null if none); the lab always shows one look, A unless asked otherwise
+export const LOOK = (() => { const l = (new URLSearchParams(location.search).get('look') || '').toLowerCase(); return LOOKS[l] ? l : null; })();
+export const LOOK_IDS = Object.keys(LOOKS);
 
 // Room box: you sit at the origin facing -z. The chart wall curves around you at R.
 const W = 9, ZF = -3.75, ZB = 4.5, H = 3.3, R = 3.45;
@@ -100,8 +102,9 @@ function decal(g, mat, w, d, x, y, z, rotX = -Math.PI / 2) {
 
 // ---------- furniture ----------
 const gltf = new GLTFLoader();
-function model(name) {
-  return new Promise((ok) => gltf.load(`${BASE}models/${name}/${name}.gltf`, (r) => ok(r.scene), undefined, (e) => { console.warn('model failed', name, e); ok(null); }));
+const models = {};
+function model(name) { // loaded once, shared by every look (place() clones it)
+  return (models[name] ??= new Promise((ok) => gltf.load(`${BASE}models/${name}/${name}.gltf`, (r) => ok(r.scene), undefined, (e) => { console.warn('model failed', name, e); ok(null); })));
 }
 // Put a model on the floor (or a surface at y), centred on x/z, turned ry. Adds a contact shadow under it.
 function place(g, src, [x, y, z], { ry = 0, s = 1, shadow = 1, envI } = {}) {

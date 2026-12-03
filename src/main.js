@@ -1,14 +1,16 @@
 // Spatial HQ: four rooms (or mixed reality), each with its own screens showing live data.
 // Plain three.js + WebXR so it runs in Quest Browser, any desktop browser, and future headsets.
 import * as THREE from 'three';
-import { Panel, C } from './panel.js';
+import { Panel, C, text } from './panel.js';
 import { APPS, appById, CARDS } from './content.js';
 import { live, onLive, loadLive } from './live.js';
 import { makeViews } from './views.js';
 import { buildRooms, SPOTS } from './rooms.js';
-import { LOOK } from './realroom.js';
+import { LOOK, LOOKS, LOOK_IDS } from './realroom.js';
 
-const BUILD = '1.4.0-lab' + (LOOK ? '-' + LOOK : '');
+const BUILD_BASE = '1.4.1-lab';
+const buildId = () => `${BUILD_BASE}-${state.look}`; // test rows record which look was on screen
+const LOOK_SHORT = { a: 'Penthouse', b: 'Library', c: 'Daylight' };
 const LAYOUT_KEY = 'shq.layout.v2';
 const LOG_KEY = 'shq.testlog.v1';
 const EYE = 1.2; // the seated eye height the rooms are designed around, in metres
@@ -22,7 +24,9 @@ const store = {
 
 // ---------- state ----------
 const state = {
-  dock: 'ops',            // which room you are in
+  dock: LOOK ? 'invest' : 'ops', // which room you are in: a ?look= link opens straight into Investments
+  look: LOOK || 'a',      // which lab look the Investments room shows
+  lookBusy: null,         // look being built right now, if any
   scale: 1,               // text size multiplier
   mode: null,             // 'immersive-ar' | 'immersive-vr' while in a session
   lastMode: 'immersive-vr',
@@ -109,10 +113,12 @@ for (const [zone, list] of Object.entries(SCREENS)) for (const [id, px, ph] of l
   panels[id] = p; zoneOf[id] = zone; stage.add(p.mesh);
 }
 
+function lookTitle() { return `Look ${state.look.toUpperCase()} · ${LOOKS[state.look].name}`; }
 function drawDock(ctx, p) {
   const gap = 12, x0 = 24;
+  text(ctx, state.lookBusy ? `Loading Look ${state.lookBusy.toUpperCase()}…` : `Investments: ${lookTitle()}`, x0 + 4, 54, { size: 30, weight: 600, color: C.lamp, display: true });
   const zw = (p.W - x0 * 2 - gap * 3) / 4;
-  ZONES.forEach(([id, label], i) => p.button('zone-' + id, x0 + i * (zw + gap), 22, zw, 86, label, () => setDock(id), { active: state.dock === id, size: 28 }));
+  ZONES.forEach(([id, label], i) => p.button('zone-' + id, x0 + i * (zw + gap), 76, zw, 86, label, () => setDock(id), { active: state.dock === id, size: 28 }));
   const tools = [
     ['recenter', 'Recenter', recenter],
     ['smaller', 'Text −', () => setScale(state.scale - 0.1)],
@@ -121,19 +127,30 @@ function drawDock(ctx, p) {
     ['exit', 'Exit', exitXR],
   ];
   const tw = (p.W - x0 * 2 - gap * 4) / 5;
-  tools.forEach(([id, label, fn], i) => p.button(id, x0 + i * (tw + gap), 124, tw, 76, label, fn, { size: 24 }));
+  tools.forEach(([id, label, fn], i) => p.button(id, x0 + i * (tw + gap), 176, tw, 76, label, fn, { size: 24 }));
+  // lab A/B/C: switches the Investments room in place and takes you there
+  const lw = (p.W - x0 * 2 - gap * 2) / 3;
+  LOOK_IDS.forEach((id, i) => p.button('look-' + id, x0 + i * (lw + gap), 268, lw, 76, `${id.toUpperCase()} · ${LOOK_SHORT[id]}`, () => setLook(id), { active: state.look === id, size: 26 }));
 }
-const dock = new Panel({ id: 'dock', w: 0.84, h: 0.174, px: 1100, bg: C.dockBg, radius: 40, grab: false, draw: (ctx, p) => {
+const dock = new Panel({ id: 'dock', w: 0.84, h: 0.84 * 364 / 1100, px: 1100, bg: C.dockBg, radius: 40, grab: false, draw: (ctx, p) => {
   const saved = { face2: C.face2, line: C.line, ink: C.ink };
   Object.assign(C, { face2: '#24305a', line: C.dockLine, ink: C.onDock });
   try { drawDock(ctx, p); } finally { Object.assign(C, saved); }
 } });
 stage.add(dock.mesh);
 
+// the look's name, big, above the chart wall, so every headset screenshot says which look it is
+const banner = new Panel({ id: 'lookBanner', w: 1.6, h: 0.2, px: 1280, grab: false, radius: 28, draw: (ctx, p) => {
+  text(ctx, `LOOK ${state.look.toUpperCase()}  ·  ${LOOKS[state.look].name.toUpperCase()}`, p.W / 2, p.H / 2 + 22, { size: 62, weight: 600, color: C.lamp, align: 'center', display: true });
+} });
+banner.mesh.position.set(0, 2.88, -3.3);
+banner.mesh.visible = false;
+stage.add(banner.mesh);
+
 // ---------- where screens go ----------
 const space = () => (state.mode === 'immersive-ar' ? 'mr' : 'room');
 // saved layouts are kept per look, so moving a screen in one lab look does not move it in another
-const slot = id => `${space()}${LOOK && space() === 'room' ? '-' + LOOK : ''}:${id}`;
+const slot = id => `${space()}${space() === 'room' ? '-' + state.look : ''}:${id}`;
 const _e = new THREE.Euler();
 
 function defaultSpot(id) {
@@ -181,11 +198,14 @@ function applyZone({ snap = false } = {}) {
   const presenting = renderer.xr.isPresenting;
   interactive = [...(presenting ? [dock.mesh] : []), ...SCREENS[state.dock].map(s => panels[s[0]].mesh)];
   // the dock sits by your right hand in the headset; the flat preview uses the buttons at the bottom of the page instead
-  dock.mesh.position.set(0.56, 0.8, -0.5);
+  dock.mesh.position.set(0.56, 0.84, -0.5);
   dock.mesh.rotation.set(-0.55, -0.75, 0, 'YXZ');
   dock.mesh.visible = presenting;
   dock.redraw();
   for (const b of document.querySelectorAll('#flatdock button')) b.classList.toggle('primary', b.dataset.zone === state.dock);
+  const inLab = state.dock === 'invest' && space() === 'room';
+  banner.mesh.visible = inLab; banner.redraw();
+  showLookUi();
   if (rooms) { rooms.root.visible = space() === 'room'; rooms.setZone(state.dock); }
   // the realistic room is lit from its skyline photo and tone mapped like a camera; everything else stays as it was
   const realOn = !!(rooms?.real && rooms.real.zone === state.dock && space() === 'room');
@@ -196,6 +216,29 @@ function applyZone({ snap = false } = {}) {
 
 function redrawZone() { for (const [id] of SCREENS[state.dock]) panels[id].redraw(); }
 function setDock(id) { state.dock = id; state.focus = null; applyZone(); }
+
+// ---------- lab looks: A, B, C of the Investments room, switched in place ----------
+async function setLook(id) {
+  if (!LOOKS[id]) return;
+  state.look = id; state.dock = 'invest'; state.focus = null;
+  try { const u = new URL(location.href); u.searchParams.set('look', id); history.replaceState(null, '', u); } catch { /* ignore */ }
+  if (rooms) {
+    state.lookBusy = id; applyZone({ snap: true });
+    await rooms.setLook(id);
+    if (state.look !== id) return; // another look was picked while this one loaded
+    state.lookBusy = null;
+  }
+  applyZone({ snap: true });
+  $('build').textContent = `Build ${buildId()}`;
+}
+function showLookUi() {
+  const flatOn = !$('flatdock').hidden, inv = state.dock === 'invest' && space() === 'room';
+  $('lookbar').hidden = !(flatOn && inv);
+  $('lookdock').hidden = !flatOn;
+  $('look-name').textContent = state.lookBusy ? `Loading Look ${state.lookBusy.toUpperCase()}…` : lookTitle();
+  for (const b of document.querySelectorAll('#lookdock button')) b.classList.toggle('primary', b.dataset.look === state.look);
+  for (const a of document.querySelectorAll('a[data-look]')) a.style.fontWeight = a.dataset.look === state.look ? '700' : '400';
+}
 function toggleFocus(p) { state.focus = state.focus === p.id ? null : p.id; for (const [id] of SCREENS[state.dock]) { setGoal(panels[id]); panels[id].redraw(); } }
 function setScale(v) {
   state.scale = Math.round(Math.min(1.6, Math.max(0.7, v)) * 10) / 10;
@@ -348,7 +391,7 @@ function finishRecord() {
     launch: Math.round(rec.launchMs / 100) / 10,
     page: rec.pageMs === null ? null : Math.round(rec.pageMs / 100) / 10,
     hz: rec.hz === null ? null : Math.round(rec.hz),
-    device: DEVICE, build: BUILD, roundTrip: rec.roundTrip,
+    device: DEVICE, build: buildId(), roundTrip: rec.roundTrip,
   };
   const log = store.get(LOG_KEY, []);
   log.unshift(entry); store.set(LOG_KEY, log.slice(0, 30));
@@ -425,14 +468,21 @@ $('enter-vr').addEventListener('click', () => enter('immersive-vr'));
 $('app-dismiss').addEventListener('click', () => { state.pendingApp = null; showLanding(); });
 $('reset-layout').addEventListener('click', () => { layout = { scale: 1, t: {} }; state.scale = 1; store.set(LAYOUT_KEY, layout); applyZone({ snap: true }); $('reset-done').hidden = false; });
 $('clear-log').addEventListener('click', () => { store.del(LOG_KEY); renderLog(); });
-const flat = on => { ui.hidden = on; $('menu-pill').hidden = !on; $('flatdock').hidden = !on; };
+const flat = on => { ui.hidden = on; $('menu-pill').hidden = !on; $('flatdock').hidden = !on; showLookUi(); };
 $('hide-menu').addEventListener('click', () => flat(true));
 $('menu-pill').addEventListener('click', () => flat(false));
 for (const b of document.querySelectorAll('#flatdock button')) b.addEventListener('click', () => setDock(b.dataset.zone));
+for (const b of document.querySelectorAll('#lookdock button')) b.addEventListener('click', () => setLook(b.dataset.look));
+// the landing links switch in place (no reload) and go straight into the Investments room
+for (const a of document.querySelectorAll('a[data-look]')) a.addEventListener('click', e => { e.preventDefault(); setLook(a.dataset.look); if (!xrReady) flat(true); });
 
+let xrReady = false;
 async function checkSupport() {
   const status = $('support');
+  // a ?look= link on a phone or desktop goes straight into that look's room; in a headset you still tap Enter
+  const autoFlat = () => { if (LOOK) flat(true); };
   if (!navigator.xr) {
+    autoFlat();
     status.textContent = 'This device has no headset mode. Tap "Look around" for the flat preview.';
     $('enter-ar').disabled = true; $('enter-vr').disabled = true; return;
   }
@@ -441,6 +491,8 @@ async function checkSupport() {
     navigator.xr.isSessionSupported('immersive-vr').catch(() => false),
   ]);
   $('enter-ar').disabled = !ar; $('enter-vr').disabled = !vr;
+  xrReady = ar || vr;
+  if (!xrReady) autoFlat();
   status.textContent = ar || vr ? 'Headset ready.' : 'No headset on this device. Tap "Look around" for the flat preview.';
 }
 
@@ -490,8 +542,22 @@ renderer.setAnimationLoop((t) => {
 camera.rotation.set(yawPitch.pitch, yawPitch.yaw, 0, 'YXZ');
 applyZone({ snap: true });
 if (document.fonts) document.fonts.ready.then(() => { redrawZone(); dock.redraw(); });
-$('build').textContent = `Build ${BUILD}`;
+$('build').textContent = `Build ${buildId()}`;
 renderLog(); showLanding(); checkSupport();
-buildRooms(renderer).then(r => { rooms = r; stage.add(r.root); applyZone({ snap: true }); onLiveNow(); }).catch(e => console.error('Rooms failed to build', e));
+buildRooms(renderer).then(async r => {
+  rooms = r; stage.add(r.root);
+  if (r.real?.id !== state.look) await r.setLook(state.look); // a look picked while the rooms were loading
+  applyZone({ snap: true }); onLiveNow();
+  // build the other two looks in the background so switching is instant and side by side
+  setTimeout(() => LOOK_IDS.forEach(id => r.preload(id)), 1500);
+}).catch(e => console.error('Rooms failed to build', e));
+
+// lab test hook: fixed camera views for comparison screenshots (read only, no data)
+window.__shq = {
+  setLook, setDock,
+  view(yaw, pitch = -0.08) { yawPitch.yaw = yaw; yawPitch.pitch = pitch; camera.rotation.set(pitch, yaw, 0, 'YXZ'); },
+  status: () => ({ look: state.look, dock: state.dock, busy: state.lookBusy, built: rooms?.real?.id ?? null, name: rooms?.real?.name ?? null, build: buildId() }),
+};
 function onLiveNow() { if (live.paper.state === 'ok') rooms.setTicker(live.paper.data.qualified.slice(0, 12).map(q => `${q.sym}  $${Number(q.last).toFixed(2)}  R/R ${Number(q.rr).toFixed(1)}`).join('    ·    ') + '    ·    APEX PAPER SCAN'); }
-window.__shq = { state, panels, dock, live, setDock, toggleFocus, enterXR, recenter, get rooms() { return rooms; } };
+Object.assign(window.__shq, { state, panels, dock, live, toggleFocus, enterXR, recenter });
+Object.defineProperty(window.__shq, 'rooms', { get: () => rooms });
