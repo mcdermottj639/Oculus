@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Spatial HQ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+:root{
+  color-scheme: dark;
+  --room:#131a2e; --room-2:#1b2440; --line:#2c3760;
+  --on:#e8ecf6; --soft:#9aa6c4; --lamp:#ffb454; --lamp-ink:#3b2500; --bad:#ffb4ab;
+  --display:"Space Grotesk","Segoe UI",system-ui,sans-serif;
+  --body:"Inter","Segoe UI",system-ui,sans-serif;
+}
+html,body{height:100%;margin:0;background:var(--room);color:var(--on);font-family:var(--body);overflow:hidden;overscroll-behavior:none}
+#scene{position:fixed;inset:0}
+#scene canvas{display:block;touch-action:none}
+#ui{position:fixed;top:max(16px,env(safe-area-inset-top,0px));left:max(16px,env(safe-area-inset-left,0px));width:min(420px,calc(100vw - 32px));max-height:calc(100% - 32px);overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px;z-index:2}
+[hidden]{display:none!important}
+.card{background:rgba(27,36,64,.94);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
+h1{font-family:var(--display);font-size:26px;font-weight:600;margin:0}
+h2{font-family:var(--display);font-size:18px;font-weight:600;margin:0}
+p{margin:0;font-size:14px;line-height:1.45;color:var(--soft)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button,.btn{font:inherit;font-size:15px;font-weight:600;min-height:52px;border-radius:12px;border:1px solid var(--line);background:#24305a;color:var(--on);cursor:pointer;padding:8px 12px;text-decoration:none;display:flex;align-items:center;justify-content:center;text-align:center}
+button.primary,.btn.primary{background:var(--lamp);color:var(--lamp-ink);border-color:var(--lamp)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,.btn:focus-visible{outline:2px solid var(--lamp);outline-offset:2px}
+.quiet{min-height:40px;font-size:13px;font-weight:500;background:transparent}
+#error{color:var(--bad);font-size:14px}
+details summary{cursor:pointer;font-size:14px;font-weight:600}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;font-size:12px;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 6px;border-top:1px solid var(--line);white-space:nowrap}
+th{color:var(--soft);font-weight:500}
+.tag{font-size:12px;color:var(--soft)}
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="scene"></div>
+
+<main id="ui">
+  <section class="card">
+    <h1>Spatial HQ</h1>
+    <p>V1 for the Quest 3. Panels use sample data; app shortcuts open your real apps.</p>
+    <div class="row">
+      <button id="enter-ar" type="button">Enter mixed reality</button>
+      <button id="enter-vr" type="button">Enter virtual office</button>
+    </div>
+    <p id="support">Checking for a headset…</p>
+    <p id="error" hidden></p>
+  </section>
+
+  <section class="card" id="app-card" hidden>
+    <h2 id="app-name">App</h2>
+    <p>It opens in a new tab. Close that tab to come back here, then tap your mode to re-enter.</p>
+    <a class="btn primary" id="app-link" href="#" target="_blank" rel="noopener">Open app</a>
+    <button class="quiet" id="app-dismiss" type="button">Not now</button>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>Headset test results</summary>
+      <p class="tag" id="log-empty">No sessions yet. Each time you leave the headset view, a row is added here.</p>
+      <div class="table-wrap" id="log-table" hidden>
+        <table>
+          <thead><tr><th>When</th><th>Mode</th><th>Time</th><th>Avg fps</th><th>Low fps</th><th>Enter time</th><th>Return trip</th></tr></thead>
+          <tbody id="log-rows"></tbody>
+        </table>
+      </div>
+      <button class="quiet" id="clear-log" type="button">Clear results</button>
+    </details>
+    <button class="quiet" id="reset-layout" type="button">Reset panel layout</button>
+    <p class="tag" id="reset-done" hidden>Layout reset.</p>
+  </section>
+</main>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

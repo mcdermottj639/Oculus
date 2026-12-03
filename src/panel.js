@@ -1,0 +1,143 @@
+// A flat panel in 3D space whose face is a 2D canvas.
+// Drawing happens on the canvas; hit testing maps a ray hit's UV back to canvas pixels.
+import * as THREE from 'three';
+
+export const C = {
+  face: '#e9eef7', face2: '#dbe3f1', line: '#c3cee2',
+  ink: '#141a2e', soft: '#4d5a7c', white: '#ffffff',
+  need: '#9a5800', needBg: '#ffe6bf',
+  blocked: '#b3261e', blockedBg: '#fbd9d6',
+  moving: '#1f7a55', movingBg: '#cfeedd',
+  lamp: '#ffb454', lampInk: '#3b2500',
+  dockBg: '#1b2440', dockLine: '#2c3760', onDock: '#e8ecf6',
+};
+
+const FONT = '"Inter","Segoe UI",system-ui,sans-serif';
+const DISPLAY = '"Space Grotesk","Segoe UI",system-ui,sans-serif';
+
+export class Panel {
+  // id: stable key for saved layout. w/h: size in meters. px: canvas width in pixels.
+  constructor({ id, w, h, px = 1024, draw, bg = C.face, radius = 36, grab = true }) {
+    this.id = id; this.w = w; this.h = h; this.draw = draw; this.bg = bg; this.radius = radius; this.grab = grab;
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = px;
+    this.canvas.height = Math.round(px * h / w);
+    this.ctx = this.canvas.getContext('2d');
+    this.tex = new THREE.CanvasTexture(this.canvas);
+    this.tex.colorSpace = THREE.SRGBColorSpace;
+    this.tex.anisotropy = 4;
+    const mat = new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, side: THREE.DoubleSide });
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    this.mesh.userData.panel = this;
+    this.regions = [];
+    this.hoverId = null;
+    this.pressId = null;
+  }
+
+  get W() { return this.canvas.width; }
+  get H() { return this.canvas.height; }
+
+  redraw() {
+    const { ctx } = this;
+    ctx.clearRect(0, 0, this.W, this.H);
+    this.regions = [];
+    roundRect(ctx, 0, 0, this.W, this.H, this.radius);
+    ctx.fillStyle = this.bg; ctx.fill();
+    if (this.grab) {
+      // Grab bar along the top edge: hold here to move the panel.
+      this.regions.push({ id: '__grab', x: 0, y: 0, w: this.W, h: 56, action: 'grab' });
+      ctx.fillStyle = this.hoverId === '__grab' ? C.soft : C.line;
+      roundRect(ctx, this.W / 2 - 60, 18, 120, 10, 5); ctx.fill();
+    }
+    this.draw(ctx, this);
+    this.tex.needsUpdate = true;
+  }
+
+  // Register a tappable area. Returns the rect for convenience.
+  region(id, x, y, w, h, action) {
+    const r = { id, x, y, w, h, action };
+    this.regions.push(r);
+    return r;
+  }
+
+  button(id, x, y, w, h, label, action, { main = false, size = 30, active = false } = {}) {
+    const { ctx } = this;
+    const hover = this.hoverId === id;
+    roundRect(ctx, x, y, w, h, 18);
+    ctx.fillStyle = active ? C.lamp : main ? C.ink : hover ? C.line : C.face2;
+    ctx.fill();
+    if (!main && !active) { ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.stroke(); }
+    text(ctx, label, x + w / 2, y + h / 2 + size * 0.35, { size, weight: 600, color: active ? C.lampInk : main ? C.face : C.ink, align: 'center' });
+    if (hover) { ctx.strokeStyle = C.lamp; ctx.lineWidth = 4; roundRect(ctx, x, y, w, h, 18); ctx.stroke(); }
+    return this.region(id, x, y, w, h, action);
+  }
+
+  // uv from a raycast hit → region under it (or null).
+  hit(uv) {
+    const x = uv.x * this.W, y = (1 - uv.y) * this.H;
+    for (let i = this.regions.length - 1; i >= 0; i--) {
+      const r = this.regions[i];
+      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return r;
+    }
+    return null;
+  }
+
+  setHover(id) {
+    if (id === this.hoverId) return;
+    this.hoverId = id;
+    this.redraw();
+  }
+}
+
+export function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+export function text(ctx, s, x, y, { size = 30, weight = 400, color = C.ink, align = 'left', display = false, max } = {}) {
+  ctx.font = `${weight} ${size}px ${display ? DISPLAY : FONT}`;
+  ctx.fillStyle = color;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'alphabetic';
+  if (max) s = fit(ctx, s, max);
+  ctx.fillText(s, x, y);
+}
+
+// Word-wrap into lines no wider than maxW. Returns the y after the last line.
+export function wrap(ctx, s, x, y, maxW, { size = 30, weight = 400, color = C.ink, lineH = 1.35, align = 'left', display = false } = {}) {
+  ctx.font = `${weight} ${size}px ${display ? DISPLAY : FONT}`;
+  ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
+  const words = s.split(' ');
+  let line = '';
+  for (const w of words) {
+    const t = line ? line + ' ' + w : w;
+    if (ctx.measureText(t).width > maxW && line) { ctx.fillText(line, x, y); y += size * lineH; line = w; }
+    else line = t;
+  }
+  if (line) { ctx.fillText(line, x, y); y += size * lineH; }
+  return y;
+}
+
+function fit(ctx, s, max) {
+  if (ctx.measureText(s).width <= max) return s;
+  while (s.length > 1 && ctx.measureText(s + '…').width > max) s = s.slice(0, -1);
+  return s + '…';
+}
+
+export function pill(ctx, label, x, y, fg, bg, size = 24) {
+  ctx.font = `600 ${size}px ${FONT}`;
+  const w = ctx.measureText(label).width + size;
+  roundRect(ctx, x, y - size, w, size * 1.4, size * 0.7);
+  ctx.fillStyle = bg; ctx.fill();
+  text(ctx, label, x + size / 2, y, { size, weight: 600, color: fg });
+  return w;
+}
+
+export function rule(ctx, x, y, w) {
+  ctx.fillStyle = C.line; ctx.fillRect(x, y, w, 2);
+}
