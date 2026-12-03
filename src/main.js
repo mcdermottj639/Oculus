@@ -6,6 +6,10 @@ import { APPS, appById, OPS, INVEST, SPORTS, CARDS } from './content.js';
 
 const LAYOUT_KEY = 'shq.layout.v1';
 const LOG_KEY = 'shq.testlog.v1';
+const BUILD = '1.1.0';
+// Real headset or not: emulator and desktop runs must never be mistaken for headset results.
+const UA_QUEST = /OculusBrowser|Quest/i.test(navigator.userAgent);
+let DEVICE = 'Desktop';
 
 // ---------- storage (best effort: private windows or cleared data must not break the app) ----------
 const store = {
@@ -40,6 +44,20 @@ const ROOM = new THREE.Color('#131a2e');
 scene.background = ROOM;
 const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 100);
 camera.position.set(0, 1.2, 0);
+
+// An emulator can copy the Quest's browser name but not its graphics chip, so the chip decides the label.
+{
+  let gpu = '';
+  try {
+    const gl = renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    gpu = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+  } catch { /* leave blank */ }
+  const chip = (gpu.match(/Adreno[^,)]*/i) || [''])[0].replace(/\(TM\)\s*/i, '').trim();
+  if (chip) DEVICE = `Quest (${chip})`;
+  else if (UA_QUEST) DEVICE = /swiftshader|llvmpipe|software|angle/i.test(gpu) ? 'Emulator' : 'Quest (chip not reported)';
+  else DEVICE = 'Desktop';
+}
 
 // ---------- virtual office environment (hidden in mixed reality) ----------
 const env = new THREE.Group();
@@ -447,20 +465,29 @@ window.addEventListener('resize', () => {
 });
 
 // ---------- test log: what actually happened on this headset ----------
-let session = null, rec = null;
+let session = null, rec = null, firstEntry = true;
 
-function startRecord(mode) {
-  rec = { start: Date.now(), tapAt: performance.now(), mode, launchMs: null, frames: 0, winStart: 0, winFrames: 0, fpsLow: null, roundTrip: state.roundTrip };
+function startRecord(mode, tapAt) {
+  rec = { start: Date.now(), tapAt, first: firstEntry, hz: null, mode, launchMs: null, frames: 0, winStart: 0, winFrames: 0, fpsLow: null, roundTrip: state.roundTrip };
 }
 function recordFrame(t) {
   if (!rec) return;
-  if (rec.launchMs === null) { rec.launchMs = Math.round(performance.now() - rec.tapAt); rec.firstFrame = t; rec.winStart = t; }
+  if (rec.launchMs === null) {
+    // Entry time runs from the tap (before the permission prompt) to the first frame in the headset.
+    rec.launchMs = Math.round(performance.now() - rec.tapAt);
+    // Page-to-VR: from the page starting to load to that first frame. Only meaningful for the first entry.
+    rec.pageMs = rec.first ? Math.round(performance.now()) : null;
+    firstEntry = false;
+    rec.firstFrame = t; rec.winStart = t;
+  }
   rec.frames++; rec.winFrames++;
   if (t - rec.winStart >= 1000) {
     const fps = rec.winFrames * 1000 / (t - rec.winStart);
     // ignore the first two seconds while the session settles
     if (t - rec.firstFrame > 2000) rec.fpsLow = rec.fpsLow === null ? fps : Math.min(rec.fpsLow, fps);
     rec.winStart = t; rec.winFrames = 0;
+    // The refresh rate the headset says the session is running at (not our own frame count).
+    if (session && typeof session.frameRate === 'number') rec.hz = session.frameRate;
   }
   rec.lastFrame = t;
 }
@@ -473,6 +500,10 @@ function finishRecord() {
     fps: secs > 0 ? Math.round(rec.frames / secs) : null,
     low: rec.fpsLow === null ? null : Math.round(rec.fpsLow),
     launch: Math.round(rec.launchMs / 100) / 10,
+    page: rec.pageMs === null ? null : Math.round(rec.pageMs / 100) / 10,
+    hz: rec.hz === null ? null : Math.round(rec.hz),
+    device: DEVICE,
+    build: BUILD,
     roundTrip: rec.roundTrip,
     app: state.pendingApp ? appById(state.pendingApp).name : null,
   };
@@ -486,6 +517,7 @@ function finishRecord() {
 // ---------- entering and leaving the headset ----------
 async function enterXR(mode) {
   if (!navigator.xr) return;
+  const tapAt = performance.now();
   try {
     const s = await navigator.xr.requestSession(mode, { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking'] });
     session = s;
@@ -494,10 +526,15 @@ async function enterXR(mode) {
     scene.background = ar ? null : ROOM;
     renderer.setClearColor(0x000000, ar ? 0 : 1);
     env.visible = !ar;
-    startRecord(mode);
+    startRecord(mode, tapAt);
     state.roundTrip = false;
     s.addEventListener('end', onSessionEnd);
     await renderer.xr.setSession(s);
+    // Ask for 90 Hz when the headset offers it and isn't already there.
+    try {
+      const rates = s.supportedFrameRates ? Array.from(s.supportedFrameRates) : [];
+      if (s.updateTargetFrameRate && rates.includes(90) && s.frameRate < 90) await s.updateTargetFrameRate(90);
+    } catch { /* keep the default rate */ }
     pendingRecenter = 8;
     panels.dock.redraw();
     ui.hidden = true;
@@ -562,7 +599,7 @@ function renderLog() {
   for (const e of log) {
     const tr = document.createElement('tr');
     const when = new Date(e.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-    const cells = [when, e.mode, `${e.minutes} min`, e.fps ?? '–', e.low ?? '–', `${e.launch} s`, e.roundTrip ? 'Yes' : 'No'];
+    const cells = [when, e.device ?? '–', e.mode, `${e.minutes} min`, e.fps ?? '–', e.low ?? '–', e.hz ? `${e.hz} Hz` : '–', `${e.launch} s`, e.page ? `${e.page} s` : '–', e.roundTrip ? 'Yes' : 'No', e.build ?? '1.0'];
     for (const c of cells) { const td = document.createElement('td'); td.textContent = c; tr.appendChild(td); }
     body.appendChild(tr);
   }
@@ -616,6 +653,7 @@ renderer.setAnimationLoop((t, frame) => {
 applyLayout();
 for (const p of Object.values(panels)) p.redraw();
 if (document.fonts) document.fonts.ready.then(() => { for (const p of Object.values(panels)) p.redraw(); });
+$('build').textContent = `Build ${BUILD}`;
 renderLog();
 showLanding();
 checkSupport();
