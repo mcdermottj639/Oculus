@@ -4,6 +4,21 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
+## How the two agents work together (Dec 4 to 24)
+- Morning agent (Fable model, 3:34 AM Eastern): leads the larger experiments, one meaningful change per run.
+- Afternoon agent (Opus model, 3:34 PM Eastern): independently re-renders, re-measures and re-scores the morning's work,
+  reverts it if it is worse than the best build, then makes one complementary improvement of its own.
+- They never talk directly. They coordinate here: every entry ends with a short "Handoff" note for the other agent
+  (what was verified, any disagreement, the weakness to tackle next). Read the latest handoff before choosing your work.
+- If the two disagree on a score by more than 5 points, both views stay in the log with their evidence and Jack decides.
+- Both push to `realism` only: pull with rebase before pushing, and never rewrite the other agent's history.
+
+## Priorities and backlog
+1. Rendering method comparison (?env=3d|pano|hybrid): modelled 3D, true 360° photo, or hybrid. See "Next" below.
+2. Baked lighting and shadows (lightmaps) · 3. Better furniture and architecture assets · 4. Screen positioning and depth ·
+5. Text sharpness · 6. Quest 3 performance · 7. Mixed-reality window management · 8. Interactive candlestick charts
+(needs a published read-only price-history file; never an API key on the public site) · 9. Reliable live data · 10. AI assistant.
+
 ## Scorecard (same criteria for every experiment, Dec 4 to 24)
 Score each category 0 to 10, then weight. Report the weighted total out of 100 and say what evidence each score rests on.
 
