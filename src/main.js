@@ -8,7 +8,7 @@ import { makeViews } from './views.js';
 import { buildRooms, SPOTS } from './rooms.js';
 import { LOOK, LOOKS, LOOK_IDS } from './realroom.js';
 
-const BUILD_BASE = '1.4.1-lab';
+const BUILD_BASE = '1.4.2-lab';
 const buildId = () => `${BUILD_BASE}-${state.look}`; // test rows record which look was on screen
 const LOOK_SHORT = { a: 'Penthouse', b: 'Library', c: 'Daylight' };
 const LAYOUT_KEY = 'shq.layout.v2';
@@ -43,7 +43,10 @@ state.scale = layout.scale ?? 1;
 // ---------- renderer, scene, camera ----------
 const canvasHost = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 3)); // phones are 3×; capping at 2 blurred the preview
+// Sharpness in the headset: render above the browser's default eye-buffer size, keep foveation light, filter textures at the GPU's best.
+renderer.xr.setFramebufferScaleFactor(1.4);
+THREE.Texture.DEFAULT_ANISOTROPY = renderer.capabilities.getMaxAnisotropy();
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
@@ -412,6 +415,7 @@ async function enterXR(mode) {
     startRecord(mode, tapAt); state.roundTrip = false;
     s.addEventListener('end', onSessionEnd);
     await renderer.xr.setSession(s);
+    renderer.xr.setFoveation(0.2); // three.js defaults to full foveation, which blurs everything away from the centre of view
     try { // ask for 90 Hz when the headset offers it and isn't already there
       const rates = s.supportedFrameRates ? Array.from(s.supportedFrameRates) : [];
       if (s.updateTargetFrameRate && rates.includes(90) && s.frameRate < 90) await s.updateTargetFrameRate(90);
