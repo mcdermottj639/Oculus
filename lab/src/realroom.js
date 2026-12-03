@@ -45,7 +45,7 @@ function map(set, kind) {
   const key = set + kind;
   if (!cache[key]) {
     const t = texLoader.load(`${BASE}tex/${set}/${kind}.jpg`);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = THREE.Texture.DEFAULT_ANISOTROPY;
     if (kind === 'color') t.colorSpace = THREE.SRGBColorSpace;
     cache[key] = t;
   }

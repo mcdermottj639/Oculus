@@ -52,6 +52,11 @@ monitors with candlestick charts behind an executive desk; lit bookshelves; blac
 dark wood ceilings with small downlights; a large round pendant; floor-to-ceiling glass onto a dusk or night city;
 leather executive chair; rug under the desk. Mood: private investment command centre, not a game.
 
+## 2026-12-03 · Sharpness pass (build 1.4.2-lab)
+- Jack: text and visuals look blurry (iPhone screen recording of the flat preview).
+- Changes: panel canvases drawn at 2× their layout pixels (capped at 4096); phone pixel ratio cap 2 → 3; headset eye buffers at 1.4× (`setFramebufferScaleFactor`); foveation 1.0 (three.js default) → 0.2; all textures use the GPU's max anisotropy instead of 4.
+- Evidence: headless Chrome 844×390 @3×: renders, no script errors (live data can't load from the sandbox). Quest frame time not measured — if it stutters, drop the framebuffer factor to 1.2 first.
+
 ## 2026-12-03 · Fix: A/B/C links opened the Operations room (build 1.4.1-lab, desktop only)
 - Bug (GPT's review of Jack's screen recording): the build label changed with ?look=, but every link opened the
   Operations room, so A, B and C looked identical. The look only ever restyled the Investments room.
