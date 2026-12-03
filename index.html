@@ -37,9 +37,13 @@ table{border-collapse:collapse;font-size:12px;width:100%;font-variant-numeric:ta
 th,td{text-align:left;padding:6px 6px;border-top:1px solid var(--line);white-space:nowrap}
 th{color:var(--soft);font-weight:500}
 .tag{font-size:12px;color:var(--soft)}
+#flatdock{position:fixed;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:max(12px,env(safe-area-inset-bottom,0px));z-index:3;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-width:560px;margin:0 auto}
+#flatdock button{min-height:46px;font-size:13px;padding:6px 4px;background:rgba(27,36,64,.92)}
+#flatdock button.primary{background:var(--lamp)}
+#menu-pill{position:fixed;top:max(12px,env(safe-area-inset-top,0px));left:max(12px,env(safe-area-inset-left,0px));z-index:3;min-height:44px;padding:8px 18px;border-radius:999px;background:rgba(27,36,64,.9)}
 </style>
 <script type="importmap">
-{ "imports": { "three": "./vendor/three.module.js" } }
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/jsm/" } }
 </script>
 </head>
 <body>
@@ -48,13 +52,14 @@ th{color:var(--soft);font-weight:500}
 <main id="ui">
   <section class="card">
     <h1>Spatial HQ</h1>
-    <p>V1 for the Quest 3. Panels use sample data; app shortcuts open your real apps.</p>
+    <p>Four rooms for the Quest 3, with live data from your apps. Read only.</p>
     <div class="row">
+      <button id="enter-vr" type="button">Enter the rooms</button>
       <button id="enter-ar" type="button">Enter mixed reality</button>
-      <button id="enter-vr" type="button">Enter virtual office</button>
     </div>
     <p id="support">Checking for a headset…</p>
     <p id="error" hidden></p>
+    <button class="quiet" id="hide-menu" type="button">Look around (flat preview)</button>
   </section>
 
   <section class="card" id="app-card" hidden>
@@ -81,6 +86,14 @@ th{color:var(--soft);font-weight:500}
     <p class="tag" id="build"></p>
   </section>
 </main>
+
+<button id="menu-pill" type="button" hidden>Menu</button>
+<nav id="flatdock" aria-label="Rooms" hidden>
+  <button type="button" data-zone="ops">Operations</button>
+  <button type="button" data-zone="invest">Investments</button>
+  <button type="button" data-zone="sports">Sports</button>
+  <button type="button" data-zone="study">Study</button>
+</nav>
 
 <script type="module" src="src/main.js"></script>
 </body>

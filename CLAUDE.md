@@ -7,8 +7,10 @@ The plan doc (Claude Docs, "Spatial HQ Plan") is the only spec. Check it before 
 - Static site, no build step: `index.html` + ES modules in `src/`, three.js 0.160.0 vendored in `vendor/` and loaded through an import map (no CDN scripts).
 - Served by GitHub Pages from the `gh-pages` branch at https://mcdermottj639.github.io/Oculus/. Ship = push `main`, then `git push origin main:gh-pages`. WebXR needs HTTPS, which Pages provides.
 - `src/panel.js` draws each panel on a 2D canvas used as a texture; hit tests map ray UVs back to canvas regions.
-- `src/content.js` holds all V1 content. Everything there is sample data except app links and the FP513 study cards.
-- `src/main.js` is the scene, input (controllers, hand pinch, mouse), layout save, modes and the headset test log.
+- `src/rooms.js` builds the four rooms (Operations, Investments, Sports, Study) and says where each room's screens go (`SPOTS`). Shells, skylines and light are drawn in code; furniture is the CC0 KayKit Furniture Bits pack in `assets/furniture/`.
+- `src/live.js` reads live data, read only, from files Jack's other apps already publish on the same site. It never requests Portfolio's encrypted `data.json` and never copies data into this repo.
+- `src/views.js` draws every screen. `src/content.js` holds app links and the FP513 study cards.
+- `src/main.js` is the scene, input (controllers, hand pinch, mouse), screen placement and focus, modes and the headset test log.
 
 ## Records
 - `DECISIONS.md` holds architecture and security decisions. Add to it when one is made.
@@ -16,7 +18,8 @@ The plan doc (Claude Docs, "Spatial HQ Plan") is the only spec. Check it before 
 
 ## Rules
 - Read only. Never write to Jack's other apps or accounts from here.
-- No account numbers, sign-ins or secrets in this public repo. Real investment data arrives in V2 only after Jack approves the source.
+- No account numbers, balances, sign-ins or secrets in this public repo or on any screen. Apex (paper) and Agentic (real targets, weights only) stay on separate screens and are always labelled.
+- Every data screen shows its source's own timestamp and flags stale data. Never fall back to made-up numbers.
 - Every control must work with a hand pinch and a controller.
 - Keep the desktop preview working: it is the fallback and the quick test.
 - Check: `node --check src/*.js`, then load `index.html` over a local server and confirm no console errors.

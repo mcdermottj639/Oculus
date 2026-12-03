@@ -31,7 +31,10 @@ export class Panel {
     this.mesh.userData.panel = this;
     this.regions = [];
     this.hoverId = null;
-    this.pressId = null;
+    this.focused = false;
+    // a dark bezel so the screen reads as a display, not a floating card
+    const bezel = new THREE.Mesh(new THREE.BoxGeometry(w * 1.03, h + w * 0.03, w * 0.02), new THREE.MeshBasicMaterial({ color: '#07090f' }));
+    bezel.position.z = -w * 0.012; this.mesh.add(bezel);
   }
 
   get W() { return this.canvas.width; }
@@ -45,9 +48,20 @@ export class Panel {
     ctx.fillStyle = this.bg; ctx.fill();
     if (this.grab) {
       // Grab bar along the top edge: hold here to move the panel.
-      this.regions.push({ id: '__grab', x: 0, y: 0, w: this.W, h: 56, action: 'grab' });
+      this.regions.push({ id: '__grab', x: 0, y: 0, w: this.W - 110, h: 56, action: 'grab' });
       ctx.fillStyle = this.hoverId === '__grab' ? C.soft : C.line;
       roundRect(ctx, this.W / 2 - 60, 18, 120, 10, 5); ctx.fill();
+      // Focus button, top right: brings this screen up close, or sends it back.
+      const fx = this.W - 96, fy = 16, fs = 64, on = this.hoverId === '__focus';
+      roundRect(ctx, fx, fy, fs, fs, 16); ctx.fillStyle = this.focused ? C.lamp : on ? C.line : C.face2; ctx.fill();
+      ctx.strokeStyle = this.focused ? C.lampInk : C.ink; ctx.lineWidth = 5; ctx.lineCap = 'round';
+      const k = this.focused ? 12 : 20, m = fs / 2;
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const ax = fx + m + sx * k, ay = fy + m + sy * k, d = this.focused ? -9 : 9;
+        ctx.beginPath(); ctx.moveTo(ax - sx * d, ay); ctx.lineTo(ax, ay); ctx.lineTo(ax, ay - sy * d); ctx.stroke();
+      }
+      ctx.lineCap = 'butt';
+      this.regions.push({ id: '__focus', x: fx - 10, y: 0, w: fs + 30, h: fs + 30, action: 'focus' });
     }
     this.draw(ctx, this);
     this.tex.needsUpdate = true;
