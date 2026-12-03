@@ -9,8 +9,9 @@ Dated record of choices that are easy to forget. Newest first.
   performance 10%. Every build: before/after screenshots, regression check, scorecard. Headset numbers stay
   "unverified" until measured on the Quest 3.
 - The afternoon agent is an independent reviewer that challenges the morning agent. Both keep a cumulative backlog.
-- Kept: Agentic on the public site shows published targets and weights only; positions or trade activity need Jack's
-  OK and a private data path.
+- Jack OK'd Agentic positions, performance and trade activity (17:54), shown only through an encrypted, read-only
+  file decrypted in the headset with his passphrase; never plain text in the public repo or site. Account numbers,
+  dollar balances, sign-ins and secrets stay off every screen.
 
 ## 2026-12-03 · Jack: the screens come first, Investments first
 - Jack (17:49): the backgrounds look great, but the information has to be visually great. Investments shows no charts,

@@ -25,8 +25,8 @@ in the headset is a wasted run.
    - Centre: **hero market wall** — enormous, interactive, the first thing you see. Price chart of the selected name
      with entry / stop / target lines; pick a name on either side and the wall follows it.
    - Left: **Apex** (paper) — Performance · Positions · Buy radar · Risk & margin.
-   - Right: **Agentic** — Performance · Allocation · Targets · Trade activity. What it may show is limited by the
-     public-site rule (see Hard limits below).
+   - Right: **Agentic** — Performance · Allocation · Targets · Trade activity (positions and activity only through
+     the encrypted path in Hard limits below).
    - Front, desk height: **interactive research desk** — Analyze · Research · Paper trades.
    - Apex and Agentic stay visually and physically separate: own displays, own colours, own labels; never mixed.
 2. Rendering method comparison (?env=3d|pano|hybrid). 3. Baked lighting (lightmaps; real-time shadow maps failed Dec 3).
@@ -43,9 +43,12 @@ in the headset is a wasted run.
   Pro spatial UI (glass panels, depth, generous spacing). References guide taste only; no copied assets or branding.
 
 ### Hard limits on content (unchanged, public site)
-- The site and repo are public. Agentic is Jack's real account: show only what is already published read-only
-  (targets, weights, entry zones, R/R). Real positions, balances, fills or trade activity need Jack's explicit OK
-  and a non-public data path first. Apex is paper and may show its full paper record.
+- The site and repo are public. Jack OK'd (Dec 3, 17:54) Agentic positions, performance and trade activity in the
+  room, on one condition the agents must meet first: the data reaches the page only through an encrypted, read-only
+  file that the page decrypts in the headset after Jack enters his passphrase (the way Portfolio's encrypted
+  data.json works). Never commit or publish it in plain text. Still never shown anywhere: account numbers, dollar
+  balances, sign-ins, secrets. Until that encrypted path exists, Agentic shows published targets and weights only.
+  Apex is paper and may show its full paper record.
 - Market quotes for the ticker and hero chart need a source whose terms allow display on a public page and no API
   key on the site. If none exists, log it and use the newest published file with its timestamp.
 
