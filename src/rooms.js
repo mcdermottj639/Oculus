@@ -3,6 +3,7 @@
 // furniture is the CC0 KayKit Furniture Bits pack, recoloured to a muted palette.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { LOOK, MEDIA, buildRealInvest } from './realroom.js';
 
 const MODELS = ['couch', 'armchair', 'table_medium', 'table_medium_long', 'table_low', 'table_small', 'shelf_B_large_decorated', 'shelf_A_big',
   'cabinet_medium_decorated', 'lamp_standing', 'lamp_table', 'rug_rectangle_A', 'rug_oval_A', 'cactus_medium_A', 'chair_A', 'pictureframe_large_A', 'book_set'];
@@ -20,6 +21,15 @@ export const SPOTS = {
   sports: { board: { p: [0, 2.05, -4.2], ry: 0, rx: 0, w: 4.7 }, game: { p: [2.9, 1.45, -2.3], ry: -0.85, rx: 0, w: 1.4 } },
   study: { deck: { p: [0, 0.86, -0.72], ry: 0, rx: -0.85, w: 0.7 }, session: { p: [1.45, 1.6, -2.1], ry: -0.5, rx: 0, w: 1.3 } },
 };
+
+// Build 1.4 lab looks: the two chart screens curve together into the media wall's bay; the tables stay at the sides.
+if (LOOK) {
+  const a = MEDIA.span / 2 + MEDIA.gap / 2;
+  Object.assign(SPOTS.invest, {
+    apexChart: { ...arc(-a, MEDIA.R, MEDIA.y, MEDIA.R * MEDIA.span), curve: MEDIA.span },
+    agenticChart: { ...arc(a, MEDIA.R, MEDIA.y, MEDIA.R * MEDIA.span), curve: MEDIA.span },
+  });
+}
 
 // ---------- small helpers ----------
 function tex(w, h, draw, repeat) {
@@ -142,7 +152,7 @@ function pool(g, color, r, p) {
   m.rotation.x = -Math.PI / 2; m.position.set(p[0], p[1] + 0.01, p[2]); g.add(m); return m;
 }
 
-export async function buildRooms() {
+export async function buildRooms(renderer) {
   const root = new THREE.Group();
   const hemi = new THREE.HemisphereLight('#bcd0ff', '#1a1420', 1.1);
   const sun = new THREE.DirectionalLight('#ffffff', 0.9); sun.position.set(-2, 5, 3);
@@ -300,6 +310,16 @@ export async function buildRooms() {
     pool(g, 'rgba(255,190,120,0.3)', 3, [0, 0, -0.8]);
   }
 
+  // Build 1.4 lab: the realistic Investments room replaces the stylised one
+  let real = null;
+  if (LOOK) {
+    try {
+      real = await buildRealInvest(renderer, LOOK);
+      zones.invest = real.group;
+      tickers.length = 0; tickers.push(real.ticker);
+    } catch (e) { console.error('Realistic room failed; keeping the stylised one.', e); }
+  }
+
   for (const g of Object.values(zones)) { g.visible = false; root.add(g); }
 
   // ticker text is drawn once per data change, then scrolled by shifting the texture
@@ -323,11 +343,11 @@ export async function buildRooms() {
     for (const [k, g] of Object.entries(zones)) g.visible = k === id;
     const u = zones[id].userData;
     for (const [k, m] of Object.entries(skies)) m.visible = false;
-    skyFor(u.sky).visible = true;
+    if (u.sky) skyFor(u.sky).visible = true;
     hemi.color.set(u.hemi[0]); hemi.groundColor.set(u.hemi[1]); hemi.intensity = u.hemi[2];
     sun.color.set(u.sun[0]); sun.intensity = u.sun[1];
   }
   function tick(dt) { if (tickTex && current === 'invest') tickTex.offset.x = (tickTex.offset.x + dt * 0.012) % 1; }
 
-  return { root, setZone, tick, setTicker, furniture: Object.keys(templates).length };
+  return { root, setZone, tick, setTicker, furniture: Object.keys(templates).length, real: real && { zone: 'invest', env: real.env, exposure: real.exposure, name: real.name } };
 }

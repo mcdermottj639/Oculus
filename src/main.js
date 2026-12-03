@@ -6,8 +6,9 @@ import { APPS, appById, CARDS } from './content.js';
 import { live, onLive, loadLive } from './live.js';
 import { makeViews } from './views.js';
 import { buildRooms, SPOTS } from './rooms.js';
+import { LOOK } from './realroom.js';
 
-const BUILD = '1.3.0';
+const BUILD = '1.4.0-lab' + (LOOK ? '-' + LOOK : '');
 const LAYOUT_KEY = 'shq.layout.v2';
 const LOG_KEY = 'shq.testlog.v1';
 const EYE = 1.2; // the seated eye height the rooms are designed around, in metres
@@ -131,6 +132,8 @@ stage.add(dock.mesh);
 
 // ---------- where screens go ----------
 const space = () => (state.mode === 'immersive-ar' ? 'mr' : 'room');
+// saved layouts are kept per look, so moving a screen in one lab look does not move it in another
+const slot = id => `${space()}${LOOK && space() === 'room' ? '-' + LOOK : ''}:${id}`;
 const _e = new THREE.Euler();
 
 function defaultSpot(id) {
@@ -149,7 +152,7 @@ function defaultSpot(id) {
 }
 
 function setGoal(p) {
-  const d = defaultSpot(p.id), saved = layout.t[`${space()}:${p.id}`];
+  const d = defaultSpot(p.id), saved = layout.t[slot(p.id)];
   if (state.focus === p.id) {
     const wide = p.id === 'board';
     p.goal.p.set(0, EYE + 0.04, wide ? -1.35 : -1.0);
@@ -161,6 +164,7 @@ function setGoal(p) {
     p.goal.s = d.w * state.scale;
   }
   p.focused = state.focus === p.id;
+  p.setCurve(space() === 'room' && !p.focused ? d.curve || 0 : 0);
 }
 
 let interactive = [dock.mesh];
@@ -183,6 +187,11 @@ function applyZone({ snap = false } = {}) {
   dock.redraw();
   for (const b of document.querySelectorAll('#flatdock button')) b.classList.toggle('primary', b.dataset.zone === state.dock);
   if (rooms) { rooms.root.visible = space() === 'room'; rooms.setZone(state.dock); }
+  // the realistic room is lit from its skyline photo and tone mapped like a camera; everything else stays as it was
+  const realOn = !!(rooms?.real && rooms.real.zone === state.dock && space() === 'room');
+  renderer.toneMapping = realOn ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+  renderer.toneMappingExposure = realOn ? rooms.real.exposure : 1;
+  scene.environment = realOn ? rooms.real.env : null;
 }
 
 function redrawZone() { for (const [id] of SCREENS[state.dock]) panels[id].redraw(); }
@@ -280,7 +289,7 @@ function dragTo(ptr, ray) {
 function endDrag(ptr) {
   if (!ptr.drag) return;
   const p = ptr.drag.panel; ptr.drag = null;
-  layout.t[`${space()}:${p.id}`] = { p: p.goal.p.toArray(), q: p.goal.q.toArray() };
+  layout.t[slot(p.id)] = { p: p.goal.p.toArray(), q: p.goal.q.toArray() };
   store.set(LAYOUT_KEY, layout);
 }
 
@@ -483,6 +492,6 @@ applyZone({ snap: true });
 if (document.fonts) document.fonts.ready.then(() => { redrawZone(); dock.redraw(); });
 $('build').textContent = `Build ${BUILD}`;
 renderLog(); showLanding(); checkSupport();
-buildRooms().then(r => { rooms = r; stage.add(r.root); applyZone({ snap: true }); onLiveNow(); }).catch(e => console.error('Rooms failed to build', e));
+buildRooms(renderer).then(r => { rooms = r; stage.add(r.root); applyZone({ snap: true }); onLiveNow(); }).catch(e => console.error('Rooms failed to build', e));
 function onLiveNow() { if (live.paper.state === 'ok') rooms.setTicker(live.paper.data.qualified.slice(0, 12).map(q => `${q.sym}  $${Number(q.last).toFixed(2)}  R/R ${Number(q.rr).toFixed(1)}`).join('    ·    ') + '    ·    APEX PAPER SCAN'); }
 window.__shq = { state, panels, dock, live, setDock, toggleFocus, enterXR, recenter, get rooms() { return rooms; } };

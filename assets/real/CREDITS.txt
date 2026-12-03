@@ -1,0 +1,12 @@
+All assets in this folder are CC0 (public domain). No attribution required; listed for the record.
+
+Poly Haven (polyhaven.com), CC0:
+  Models: modern_arm_chair_01, mid_century_lounge_chair, Sofa_01, modern_coffee_table_01, side_table_01,
+  modern_ceiling_lamp_01, potted_plant_04, calathea_orbifolia_01, desk_lamp_arm_01, marble_bust_01,
+  modern_wooden_cabinet, Ottoman_01, brass_vase_01 (1k glTF).
+  Panoramas: Shanghai Bund (Greg Zaal), Shanghai Riverside. sky/*_river_4k.jpg are downscaled tonemapped JPGs
+  with the ground below the horizon replaced by a mirrored, darkened river (made in this repo).
+
+ambientCG (ambientcg.com), CC0:
+  WoodFloor064, WoodFloor051, Wood066, Wood049, Marble016, Marble012, Travertine009, Concrete042A,
+  Leather037, Metal051A, Fabric028, Carpet012 (1K JPG).
