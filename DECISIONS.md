@@ -2,6 +2,16 @@
 
 Dated record of choices that are easy to forget. Newest first.
 
+## 2026-12-03 · Jack strengthens the lab brief
+- Investments room layout set (concept: `docs/investments-layout-target.png`): ticker band, hero market wall in
+  the centre, Apex left, Agentic right, research desk in front. Finish it to an impressive standard before other rooms.
+- New scorecard: readability 25%, functionality and data accuracy 25%, visual realism 20%, VR usability 20%,
+  performance 10%. Every build: before/after screenshots, regression check, scorecard. Headset numbers stay
+  "unverified" until measured on the Quest 3.
+- The afternoon agent is an independent reviewer that challenges the morning agent. Both keep a cumulative backlog.
+- Kept: Agentic on the public site shows published targets and weights only; positions or trade activity need Jack's
+  OK and a private data path.
+
 ## 2026-12-03 · Jack: the screens come first, Investments first
 - Jack (17:49): the backgrounds look great, but the information has to be visually great. Investments shows no charts,
   several screens repeat the same Apex paper data, card content is weak, and the Sports room has almost nothing.

@@ -5,39 +5,76 @@ what was tried, the evidence (screenshots from fixed camera angles, numbers), an
 Anything not measured on the Quest itself is marked "desktop only".
 
 ## How the two agents work together (Dec 4 to 24)
-- Morning agent (Fable model, 3:34 AM Eastern): leads the larger experiments, one meaningful change per run.
-- Afternoon agent (Opus model, 3:34 PM Eastern): independently re-renders, re-measures and re-scores the morning's work,
-  reverts it if it is worse than the best build, then makes one complementary improvement of its own.
-- They never talk directly. They coordinate here: every entry ends with a short "Handoff" note for the other agent
-  (what was verified, any disagreement, the weakness to tackle next). Read the latest handoff before choosing your work.
+- Morning agent (Fable model, 3:34 AM Eastern): leads the bigger change of the day, one meaningful change per run.
+- Afternoon agent (Opus model, 3:34 PM Eastern): an **independent reviewer**, not a follower. It re-renders,
+  re-measures and re-scores the morning's work from scratch, challenges the morning's design decisions on their
+  merits, reverts the change if it is worse than the best build, and makes one improvement of its own, which may
+  take a different direction from the morning's if the evidence supports that.
+- They never talk directly. They coordinate here: every entry ends with a short handoff note for the other agent
+  (what was verified, any disagreement, the weakness to tackle next). Read the latest handoff before choosing work.
 - If the two disagree on a score by more than 5 points, both views stay in the log with their evidence and Jack decides.
 - Both push to `realism` only: pull with rebase before pushing, and never rewrite the other agent's history.
 
-## Priorities and backlog (re-ordered by Jack, Dec 3 17:49 — see DECISIONS.md)
-1. **Investments screens: information that is visually great.** Jack's words: no charts; "multiple paper ones" (Apex paper
-   shows up on the chart wall, the list and the detail screen); the information on the cards isn't great. Design for VR,
-   not dashboards on monitors: each screen gets one job, 3–5 huge numbers, a real chart as its hero, details on tap.
-   Target layout: one wall-size hero chart (price history with entry/stop/target lines for the selected name), one Apex
-   paper screen, one Agentic targets screen, one detail screen — no screen repeating another's data.
-   Real price charts need a published read-only price-history file (never an API key on the public site); if none
-   exists, say so in the log and design the hero around the data that does exist (targets, R/R, entry zones).
-2. Rendering method comparison (?env=3d|pano|hybrid). 3. Baked lighting and shadows. 4. Better furniture and architecture.
-5. Sports screens to the same standard (Jack: "there's like nothing" in Sports). 6. Screen positioning and depth.
-7. Quest 3 performance. 8. Mixed-reality window management. 9. Reliable live data. 10. AI assistant.
+## Priorities and backlog (Jack, Dec 3 evening — see DECISIONS.md)
+Finish Investments to a genuinely impressive standard before touching other rooms. It sets the design system the
+other rooms copy. Improve the experience, not the build number: a run that only adds polish nobody would notice
+in the headset is a wasted run.
 
-## Scorecard (same criteria for every experiment, Dec 4 to 24)
-Score each category 0 to 10, then weight. Report the weighted total out of 100 and say what evidence each score rests on.
+1. **Investments screens for VR** (target layout: `docs/investments-layout-target.png`, a concept, not data):
+   - Ceiling: **live market ticker** band across the wall.
+   - Centre: **hero market wall** — enormous, interactive, the first thing you see. Price chart of the selected name
+     with entry / stop / target lines; pick a name on either side and the wall follows it.
+   - Left: **Apex** (paper) — Performance · Positions · Buy radar · Risk & margin.
+   - Right: **Agentic** — Performance · Allocation · Targets · Trade activity. What it may show is limited by the
+     public-site rule (see Hard limits below).
+   - Front, desk height: **interactive research desk** — Analyze · Research · Paper trades.
+   - Apex and Agentic stay visually and physically separate: own displays, own colours, own labels; never mixed.
+2. Rendering method comparison (?env=3d|pano|hybrid). 3. Baked lighting (lightmaps; real-time shadow maps failed Dec 3).
+4. Better furniture and architecture. 5. Carry the Investments design system to Sports, Operations, Study.
+6. Mixed-reality window management. 7. Reliable live data. 8. AI assistant.
+
+### VR design rules (every screen)
+- Design for the headset, not the desktop. Never copy the Portfolio Dashboard onto a virtual monitor.
+- Big type: body text at least about 1.5° of view at its distance (≈ 26 mm tall at 1 m, ≈ 52 mm at 2 m); headline
+  numbers 3× that. 3–5 numbers per screen, one chart per screen, details on tap.
+- Clear hierarchy: one hero element per screen; labels quieter than values.
+- Charts are interactive: pinch or click a point to read it.
+- References for the standard: premium trading floors, Bloomberg terminal density and colour discipline, Apple Vision
+  Pro spatial UI (glass panels, depth, generous spacing). References guide taste only; no copied assets or branding.
+
+### Hard limits on content (unchanged, public site)
+- The site and repo are public. Agentic is Jack's real account: show only what is already published read-only
+  (targets, weights, entry zones, R/R). Real positions, balances, fills or trade activity need Jack's explicit OK
+  and a non-public data path first. Apex is paper and may show its full paper record.
+- Market quotes for the ticker and hero chart need a source whose terms allow display on a public page and no API
+  key on the site. If none exists, log it and use the newest published file with its timestamp.
+
+### Cumulative backlog (both agents add to it)
+Every run, add any weakness you notice to this list with a one-line note, even if you don't fix it. Pick work from
+the whole list by impact, not only from Jack's latest complaints. Mark items done with the build that fixed them.
+- [ ] Investments: no price chart anywhere (Jack, Dec 3)
+- [ ] Investments: Apex paper data repeated on three screens (Jack, Dec 3)
+- [ ] Investments: card information weak, too much small text (Jack, Dec 3)
+- [ ] Sports: almost nothing on the screens (Jack, Dec 3)
+- [ ] Rooms feel like the same room with different backgrounds (Jack, Dec 3)
+- [ ] Lighting flat and dark; no real shadows (Jack, Dec 3; shadow maps tried and failed)
+- [ ] Cloud screenshots can't load live data; replay it (see Dec 3 evening entry)
+
+## Scorecard (every build, from Dec 3 evening; replaces the earlier weights)
+Score 0–10 per category, report the weighted total out of 100, and say what evidence each score rests on.
 
 | Category | Weight |
 |---|---|
-| Environmental realism | 30% |
-| Headset performance | 20% |
-| Immersion and depth | 15% |
-| Screen readability | 15% |
-| Interaction and usability | 10% |
-| Data reliability | 10% |
+| Screen readability | 25% |
+| Functionality and data accuracy | 25% |
+| Visual realism | 20% |
+| VR usability and interaction | 20% |
+| Performance | 10% |
 
-Headset performance can only be scored from the Quest itself. Until then score it from desktop frame time and draw calls and mark it "desktop only".
+Every build entry includes: before and after screenshots from the same camera angles and distances, a regression
+check (every room still loads, every screen still draws, no new console errors, controls still work in the desktop
+preview), and the scorecard. Readability is judged at Quest 3 viewing distance and field of view, not from a
+laptop-sized screenshot. Headset performance stays "unverified" until measured on Jack's Quest 3.
 
 ## Best build so far
 Not scored yet. The first run scores the Exp 1 baseline (Look A, commit 508692a) with the scorecard and records it here.
