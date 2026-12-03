@@ -5,7 +5,7 @@ The plan doc (Claude Docs, "Spatial HQ Plan") is the only spec. Check it before 
 
 ## Stack
 - Static site, no build step: `index.html` + ES modules in `src/`, three.js 0.160.0 from unpkg via an import map.
-- Served by GitHub Pages from `main`. WebXR needs HTTPS, which Pages provides.
+- Served by GitHub Pages from the `gh-pages` branch at https://mcdermottj639.github.io/Oculus/. Ship = push `main`, then `git push origin main:gh-pages`. WebXR needs HTTPS, which Pages provides.
 - `src/panel.js` draws each panel on a 2D canvas used as a texture; hit tests map ray UVs back to canvas regions.
 - `src/content.js` holds all V1 content. Everything there is sample data except app links and the FP513 study cards.
 - `src/main.js` is the scene, input (controllers, hand pinch, mouse), layout save, modes and the headset test log.
