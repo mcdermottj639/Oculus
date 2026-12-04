@@ -2,6 +2,9 @@
 
 Dated record of choices that are easy to forget. Newest first.
 
+## 2026-12-03 · Real first
+- Jack: the Investments room leads with the real account. With nothing selected, the wall and desk show the largest Agentic target; paper stays on its own side.
+
 ## 2026-12-03 · Build 1.5.0-lab: Investments screens
 - Four screens, not five: hero wall, Apex (amber, left), Agentic (cyan, right), research desk. Drawn in `src/invest.js`.
 - One selection drives the room: `state.sel` is a paper candidate, a paper position or an Agentic name; the wall and desk follow it.

@@ -104,6 +104,13 @@ monitors with candlestick charts behind an executive desk; lit bookshelves; blac
 dark wood ceilings with small downlights; a large round pendant; floor-to-ceiling glass onto a dusk or night city;
 leather executive chair; rug under the desk. Mood: private investment command centre, not a game.
 
+## 2026-12-03 · Build 1.5.1-lab: real first (Claude, chat with Jack; desktop only)
+- Jack: paper was too big a part of the room. Cause: paper is the only source the room may read in full, and the
+  wall and desk opened on the top paper candidate, so three of four screens started on paper.
+- Change: with nothing picked, the wall and desk open on the largest Agentic target. Picking a paper name still works.
+- Evidence: same front and desk views, replayed data, 0 console errors. Score unchanged (65); no new data.
+- Backlog: the room still shows no real positions or performance until the encrypted reader exists.
+
 ## 2026-12-03 · Build 1.5.0-lab: Investments room to the target layout (Claude, chat with Jack; desktop only)
 Note: a scheduled run built a first 1.5.0 this evening but could not push (the task has no write access to the repo)
 and its container was lost. This is a rebuild in Jack's chat from that run's notes, re-measured from scratch.
