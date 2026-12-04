@@ -190,8 +190,7 @@ export async function buildRealInvest(renderer, lookId) {
   // credenza under the screens
   const cab = place(g, M.modern_wooden_cabinet, [0, 0, -3.05], { ry: 0, s: 1, envI: L.envI });
   const cabTop = cab ? new THREE.Box3().setFromObject(cab).max.y : 0.6;
-  place(g, M.marble_bust_01, [0.75, cabTop, -3.1], { s: 0.9, shadow: 0 });
-  place(g, M.brass_vase_01, [-0.75, cabTop, -3.1], { s: 1.2, shadow: 0 });
+  // nothing tall on the credenza: the wall above it is one screen now, and a vase there hid its bottom edge (vase and bust moved to the lounge tables)
 
   // ---------- the desk ----------
   const topM = pbr(L.desk.top, { rep: 1.2, tint: L.desk.top === 'Wood049' ? '#a07a5a' : '#ffffff', polish: 0.45, envI: L.envI * 0.5 });
@@ -208,9 +207,12 @@ export async function buildRealInvest(renderer, lookId) {
   // ---------- lounge behind and to the right ----------
   const rug = plane(3.2, 2.4, pbr(L.rug[0], { rep: 1.2, tint: L.rug[1], rough: 1 })); rug.rotation.x = -Math.PI / 2; rug.position.set(2.4, 0.006, 2.3); g.add(rug);
   place(g, M.Sofa_01, [3.75, 0, 2.3], { ry: -Math.PI / 2, envI: L.envI });
-  place(g, M.modern_coffee_table_01, [2.4, 0, 2.3], { ry: Math.PI / 2, envI: L.envI });
+  const coffee = place(g, M.modern_coffee_table_01, [2.4, 0, 2.3], { ry: Math.PI / 2, envI: L.envI });
+  place(g, M.brass_vase_01, [2.4, coffee ? new THREE.Box3().setFromObject(coffee).max.y : 0.4, 2.3], { s: 1.2, shadow: 0 });
   place(g, M.mid_century_lounge_chair, [1.0, 0, 2.6], { ry: Math.PI / 2 + 0.3, envI: L.envI });
-  place(g, M.side_table_01, [3.8, 0, 0.9], { envI: L.envI });
+  const side1 = place(g, M.side_table_01, [3.8, 0, 0.9], { envI: L.envI });
+  const sideTop = side1 ? new THREE.Box3().setFromObject(side1).max.y : 0.5;
+  place(g, M.marble_bust_01, [3.8, sideTop, 0.9], { ry: -Math.PI / 2, s: 0.9, shadow: 0 });
   place(g, M.calathea_orbifolia_01, [-3.9, 0, -3.2], { s: 1.3 });
   place(g, M.modern_arm_chair_01, [-3.3, 0, 1.2], { ry: -Math.PI / 2 - 0.5, envI: L.envI });
   place(g, M.Ottoman_01, [-3.1, 0, 2.2], { envI: L.envI });
@@ -249,8 +251,9 @@ export async function buildRealInvest(renderer, lookId) {
   }
 
   // ticker strip on the band above the bay
-  const ticker = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.16), new THREE.MeshBasicMaterial({ color: '#000000', toneMapped: false }));
-  ticker.position.set(0, MEDIA.y + 1.12, ZF + 0.08); g.add(ticker);
+  // ticker band across the top of the wall: 0.2 m tall, so its letters are about 1.5° of view from the seat
+  const ticker = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 0.2), new THREE.MeshBasicMaterial({ color: '#000000', toneMapped: false }));
+  ticker.position.set(0, MEDIA.y + 1.14, ZF + 0.08); g.add(ticker);
 
   g.userData = { sky: null, hemi: ['#000000', '#000000', 0], sun: ['#000000', 0], real: true };
   return { group: g, env, ticker, exposure: L.exposure, name: L.name };
