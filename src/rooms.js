@@ -3,6 +3,7 @@
 // furniture is the CC0 KayKit Furniture Bits pack, recoloured to a muted palette.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { LOOK, LOOKS, MEDIA, buildRealInvest } from './realroom.js?v=a41dfc8';
 
 const MODELS = ['couch', 'armchair', 'table_medium', 'table_medium_long', 'table_low', 'table_small', 'shelf_B_large_decorated', 'shelf_A_big',
   'cabinet_medium_decorated', 'lamp_standing', 'lamp_table', 'rug_rectangle_A', 'rug_oval_A', 'cactus_medium_A', 'chair_A', 'pictureframe_large_A', 'book_set'];
@@ -12,21 +13,29 @@ const arc = (a, r, y, w) => ({ p: [r * Math.sin(a), y, -r * Math.cos(a)], ry: -a
 export const SPOTS = {
   ops: { needs: arc(-0.72, 3.3, 1.85, 1.75), health: arc(0, 3.5, 1.9, 2.3), today: arc(0.72, 3.3, 1.85, 1.75) },
   invest: {
-    // the chart wall faces you; the two tables sit either side, angled in
-    apexChart: { p: [-1.22, 1.95, -3.3], ry: 0.14, rx: 0, w: 2.35 }, agenticChart: { p: [1.22, 1.95, -3.3], ry: -0.14, rx: 0, w: 2.35 },
-    apex: arc(-1.02, 2.9, 1.75, 1.55), agentic: arc(1.02, 2.9, 1.75, 1.55),
-    detail: { p: [0, 0.86, -0.72], ry: 0, rx: -0.85, w: 0.7 },
+    // the target layout: the hero market wall faces you, Apex (paper) on the left, Agentic on the right, the research desk in front.
+    // Sizes follow the VR type rule: each screen's pixels are about 1.6–2.2 mm at its distance, so 30–40 px text is about 1.3–1.5° of view.
+    hero: { p: [0, 1.95, -3.3], ry: 0, rx: 0, w: 4.6 },
+    apex: arc(-1.02, 2.6, 1.78, 1.6), agentic: arc(1.02, 2.6, 1.78, 1.6),
+    // the desk screen stands on the desk top (0.76 m) and stays under the sight line to the bottom of the wall
+    desk: { p: [0, 0.975, -0.98], ry: 0, rx: -0.75, w: 1.2 },
   },
   sports: { board: { p: [0, 2.05, -4.2], ry: 0, rx: 0, w: 4.7 }, game: { p: [2.9, 1.45, -2.3], ry: -0.85, rx: 0, w: 1.4 } },
   study: { deck: { p: [0, 0.86, -0.72], ry: 0, rx: -0.85, w: 0.7 }, session: { p: [1.45, 1.6, -2.1], ry: -0.5, rx: 0, w: 1.3 } },
 };
+
+// Lab looks (the lab always shows one): the hero wall is one curved screen filling the media wall's bay.
+{
+  const span = MEDIA.span * 2 + MEDIA.gap;
+  SPOTS.invest.hero = { ...arc(0, MEDIA.R, MEDIA.y, MEDIA.R * span), curve: span };
+}
 
 // ---------- small helpers ----------
 function tex(w, h, draw, repeat) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = THREE.Texture.DEFAULT_ANISOTROPY;
   if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat[0], repeat[1]); }
   return t;
 }
@@ -142,7 +151,7 @@ function pool(g, color, r, p) {
   m.rotation.x = -Math.PI / 2; m.position.set(p[0], p[1] + 0.01, p[2]); g.add(m); return m;
 }
 
-export async function buildRooms() {
+export async function buildRooms(renderer) {
   const root = new THREE.Group();
   const hemi = new THREE.HemisphereLight('#bcd0ff', '#1a1420', 1.1);
   const sun = new THREE.DirectionalLight('#ffffff', 0.9); sun.position.set(-2, 5, 3);
@@ -232,7 +241,7 @@ export async function buildRooms() {
     // brass picture lights and a lit shelf line on the feature wall
     strip(g, 8.6, 0.03, 0.05, '#ffb45c', [0, 3.5, -3.55]);
     strip(g, 8.6, 0.03, 0.05, '#ffb45c', [0, 0.32, -3.55]);
-    // desk with the tilted analysis console (the screen itself is placed by SPOTS.invest.detail)
+    // desk with the tilted analysis console (the screen itself is placed by SPOTS.invest.desk)
     put(g, 'table_medium_long', [0, 0, -1.25], { s: [0.86, 0.74, 0.52], tint: '#b08a6a' });
     put(g, 'lamp_table', [-1.0, 0.74, -1.52], { s: 0.34, tint: '#e0c8a0' });
     pool(g, 'rgba(255,190,110,0.45)', 0.7, [-1.0, 0.745, -1.5]);
@@ -300,10 +309,31 @@ export async function buildRooms() {
     pool(g, 'rgba(255,190,120,0.3)', 3, [0, 0, -0.8]);
   }
 
-  for (const g of Object.values(zones)) { g.visible = false; root.add(g); }
+  // Build 1.4 lab: the realistic Investments room replaces the stylised one. Each look is built once, the first time it is asked for.
+  const stylisedInvest = zones.invest, stylisedTickers = [...tickers];
+  const built = {};
+  let tickTex = null, current = null; // ticker texture and the room you are in (used below too)
+  let real = null;
+  const buildLook = id => (built[id] ??= buildRealInvest(renderer, id).then(r => ({ ...r, id })).catch(e => { console.error('Look ' + id + ' failed', e); delete built[id]; return null; }));
+  async function setLook(id) {
+    if (!LOOKS[id]) return null;
+    const r = await buildLook(id);
+    const g = r ? r.group : stylisedInvest;
+    if (zones.invest !== g) {
+      const wasOn = zones.invest.visible;
+      root.remove(zones.invest); zones.invest = g; g.visible = wasOn; root.add(g);
+    }
+    real = r;
+    tickers.length = 0; tickers.push(...(r ? [r.ticker] : stylisedTickers));
+    if (tickTex) for (const t of tickers) { t.material.map = tickTex; t.material.color.set('#ffffff'); t.material.needsUpdate = true; }
+    if (current) setZone(current);
+    return r;
+  }
+  await setLook(LOOK || 'a');
+
+  for (const g of Object.values(zones)) { g.visible = false; if (g.parent !== root) root.add(g); }
 
   // ticker text is drawn once per data change, then scrolled by shifting the texture
-  let tickTex = null;
   function setTicker(str) {
     if (!tickers.length) return;
     tickTex?.dispose();
@@ -314,20 +344,25 @@ export async function buildRooms() {
       const sw = c.measureText(s).width || 1;
       while (x < w) { c.fillText(s, x, h / 2 + 4); x += sw; }
     }, [0.5, 1]);
+    // show as much of the strip as the band is wide, so the letters are never stretched (the band's shape differs per room)
+    const g = tickers[0].geometry.parameters;
+    tickTex.repeat.x = (g.width / g.height) / (4096 / 128);
     for (const t of tickers) { t.material.map = tickTex; t.material.color.set('#ffffff'); t.material.needsUpdate = true; }
   }
 
-  let current = null;
   function setZone(id) {
     current = id;
     for (const [k, g] of Object.entries(zones)) g.visible = k === id;
     const u = zones[id].userData;
     for (const [k, m] of Object.entries(skies)) m.visible = false;
-    skyFor(u.sky).visible = true;
+    if (u.sky) skyFor(u.sky).visible = true;
     hemi.color.set(u.hemi[0]); hemi.groundColor.set(u.hemi[1]); hemi.intensity = u.hemi[2];
     sun.color.set(u.sun[0]); sun.intensity = u.sun[1];
   }
   function tick(dt) { if (tickTex && current === 'invest') tickTex.offset.x = (tickTex.offset.x + dt * 0.012) % 1; }
 
-  return { root, setZone, tick, setTicker, furniture: Object.keys(templates).length };
+  return {
+    root, setZone, tick, setTicker, setLook, preload: id => buildLook(id), furniture: Object.keys(templates).length,
+    get real() { return real && { zone: 'invest', id: real.id, env: real.env, exposure: real.exposure, name: real.name }; },
+  };
 }

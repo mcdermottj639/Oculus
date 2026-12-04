@@ -2,6 +2,57 @@
 
 Dated record of choices that are easy to forget. Newest first.
 
+## 2026-12-03 · Real first
+- Jack: the Investments room leads with the real account. With nothing selected, the wall and desk show the largest Agentic target; paper stays on its own side.
+
+## 2026-12-03 · Build 1.5.0-lab: Investments screens
+- Four screens, not five: hero wall, Apex (amber, left), Agentic (cyan, right), research desk. Drawn in `src/invest.js`.
+- One selection drives the room: `state.sel` is a paper candidate, a paper position or an Agentic name; the wall and desk follow it.
+- No invented price history. Real stored bars where the paper file has them; otherwise levels, plus for candidates a
+  volatility range labelled "not a forecast". Agentic prices are the ones in the published target file, shown with its date.
+- Agentic Performance and Activity stay visibly locked until the encrypted, passphrase-decrypted reader exists.
+- The ticker shows the newest published scan with its timestamp; no keyless public quote source was found.
+
+## 2026-12-03 · Jack strengthens the lab brief
+- Investments room layout set (concept: `docs/investments-layout-target.png`): ticker band, hero market wall in
+  the centre, Apex left, Agentic right, research desk in front. Finish it to an impressive standard before other rooms.
+- New scorecard: readability 25%, functionality and data accuracy 25%, visual realism 20%, VR usability 20%,
+  performance 10%. Every build: before/after screenshots, regression check, scorecard. Headset numbers stay
+  "unverified" until measured on the Quest 3.
+- The afternoon agent is an independent reviewer that challenges the morning agent. Both keep a cumulative backlog.
+- Jack OK'd Agentic positions, performance and trade activity (17:54), shown only through an encrypted, read-only
+  file decrypted in the headset with his passphrase; never plain text in the public repo or site. Account numbers,
+  dollar balances, sign-ins and secrets stay off every screen.
+
+## 2026-12-03 · Jack: the screens come first, Investments first
+- Jack (17:49): the backgrounds look great, but the information has to be visually great. Investments shows no charts,
+  several screens repeat the same Apex paper data, card content is weak, and the Sports room has almost nothing.
+- New order: (1) Investments screens redesigned for VR until they are excellent, (2) rendering method comparison,
+  then lighting. Sports screens come after the Investments standard is set. Other rooms wait.
+- Rendering experiments may still run, but no more than one run in three until Jack approves the Investments screens.
+
+## 2026-12-03 · Lab safeguards
+- `tools/deploy.sh` now enforces production isolation in code: a lab deploy only replaces `/lab/` and aborts if any file outside it would change. Production needs `--production` and Jack's approval.
+- Every experiment is scored with one weighted scorecard (in `LAB-LOG.md`) and compared with the best build so far. Worse experiments are reverted, not accumulated.
+
+## 2026-12-03 · Lab moves to /lab/; production stays on main
+- The lab had been pushed straight onto `gh-pages`, which replaced the live site. Fixed: `tools/deploy.sh` publishes `main` at the root and `realism` under `/lab/`.
+- Lab URL: https://mcdermottj639.github.io/Oculus/lab/?look=a (also b, c). Nothing from the lab reaches the root without Jack's approval.
+- Look A is the lab baseline, not the final standard. The rendering method (modelled 3D, 360° photo, or hybrid) gets compared before any more rooms are polished.
+- `LAB-LOG.md` records every experiment, failures included.
+
+## 2026-12-03 · Build 1.4 lab: realism overhaul, Investments room only
+- Jack froze new features: the goal is a premium, realistic room. One exceptional room before four.
+- Three looks of the Investments room, chosen with `?look=a|b|c` (`src/realroom.js`). Without the parameter the old room shows, so nothing changes until a look is approved.
+  A Skyline penthouse (night Shanghai skyline, dark wood, black marble). B Walnut library (warm, enclosed). C Daylight trading floor (white stone, concrete).
+- Assets are CC0 only: Poly Haven models and panoramas, ambientCG surfaces (`assets/real/CREDITS.txt`). Nothing bought.
+- Rendering is Quest-minded: one photo sphere for the view, image-based light from the same photo, 4 lights, ACES tone mapping in this room only.
+  Light pools, wall washes and contact shadows are painted once ("baked"); no real-time shadows or reflections.
+- Measured per look (desktop, scene count): about 100 meshes, 155k triangles, 4 lights, 65 textures at 1K. Quest frame rate not yet measured.
+- The panorama photos are taken at street level, so the ground half is replaced with a mirrored, darkened river; the room reads as a high floor over the water.
+- The two chart screens bend into one curved display bay in the media wall. Screens are now 93% opaque for readability, and the move handle is larger and says "Hold to move".
+- Saved screen positions are kept per look.
+
 ## 2026-12-03 · Build 1.3: chart wall and glass screens
 - Jack's headset review: 1.2 looked cartoony and Investments needed real charts.
 - Every screen is now dark glass (see-through, lit edge, light text) instead of a white tablet. Main buttons are blue.
