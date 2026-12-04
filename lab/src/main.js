@@ -8,7 +8,7 @@ import { makeViews } from './views.js';
 import { buildRooms, SPOTS } from './rooms.js';
 import { LOOK, LOOKS, LOOK_IDS } from './realroom.js';
 
-const BUILD_BASE = '1.5.0-lab';
+const BUILD_BASE = '1.5.1-lab';
 const buildId = () => `${BUILD_BASE}-${state.look}`; // test rows record which look was on screen
 const LOOK_SHORT = { a: 'Penthouse', b: 'Library', c: 'Daylight' };
 const LAYOUT_KEY = 'shq.layout.v2';

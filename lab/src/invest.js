@@ -81,6 +81,8 @@ export function makeInvestViews({ state, act }) {
     const P = live.paper.state === 'ok' ? live.paper.data : null, A = live.agentic.state === 'ok' ? live.agentic.data : null, sel = state.sel;
     if (sel?.kind === 'agentic' && A) { const n = A.names.find(x => x.ticker === sel.id); if (n) return agSubject(n, A); }
     if (sel?.kind === 'pos' && P) { const k = P.positions.find(x => x.sym === sel.id); if (k) return posSubject(k, P); }
+    // real first (Jack, Dec 3): with nothing picked, the wall and desk open on the largest Agentic target, not a paper candidate
+    if (!sel && A?.names[0]) return agSubject(A.names[0], A);
     if (P) {
       const q = (sel?.kind === 'apex' && P.qualified.find(x => x.sym === sel.id)) || P.qualified[0];
       if (q) return candSubject(q, P);
