@@ -5,8 +5,8 @@
 //   agentic right, cyan: the real account's published targets (Allocation · Targets; the rest stays locked)
 //   desk    the research desk: Analyze · Research · Paper trades for the selected name
 // Apex (paper) and Agentic (real account) never share a screen. Every figure comes from live.js; nothing is made up.
-import { C, text, wrap, pill, roundRect } from './panel.js';
-import { live, stamp, isStale, loadLive } from './live.js';
+import { C, text, wrap, pill, roundRect } from './panel.js?v=f9ec1b3';
+import { live, stamp, isStale, loadLive } from './live.js?v=f9ec1b3';
 
 export const APEX = '#ffc46b', AGENTIC = '#4fd6e8';
 const APEX_BG = 'rgba(255,180,84,0.16)', AGENTIC_BG = 'rgba(79,214,232,0.16)';

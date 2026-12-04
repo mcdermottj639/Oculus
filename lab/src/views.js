@@ -1,8 +1,8 @@
 // What each panel shows. All figures come from live.js (real, public data) or the study deck.
-import { C, text, wrap, pill, rule, roundRect } from './panel.js';
-import { APPS, CARDS } from './content.js';
-import { live, stamp, loadLive, isStale } from './live.js';
-import { makeInvestViews } from './invest.js';
+import { C, text, wrap, pill, rule, roundRect } from './panel.js?v=f9ec1b3';
+import { APPS, CARDS } from './content.js?v=f9ec1b3';
+import { live, stamp, loadLive, isStale } from './live.js?v=f9ec1b3';
+import { makeInvestViews } from './invest.js?v=f9ec1b3';
 
 const PAD = 44;
 const WHO = { chatgpt: 'ChatGPT', claude: 'Claude', third: 'Third party', jack: 'You' };

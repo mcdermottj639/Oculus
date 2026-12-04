@@ -1,12 +1,12 @@
 // Spatial HQ: four rooms (or mixed reality), each with its own screens showing live data.
 // Plain three.js + WebXR so it runs in Quest Browser, any desktop browser, and future headsets.
 import * as THREE from 'three';
-import { Panel, C, text } from './panel.js';
-import { APPS, appById, CARDS } from './content.js';
-import { live, onLive, loadLive } from './live.js';
-import { makeViews } from './views.js';
-import { buildRooms, SPOTS } from './rooms.js';
-import { LOOK, LOOKS, LOOK_IDS } from './realroom.js';
+import { Panel, C, text } from './panel.js?v=f9ec1b3';
+import { APPS, appById, CARDS } from './content.js?v=f9ec1b3';
+import { live, onLive, loadLive } from './live.js?v=f9ec1b3';
+import { makeViews } from './views.js?v=f9ec1b3';
+import { buildRooms, SPOTS } from './rooms.js?v=f9ec1b3';
+import { LOOK, LOOKS, LOOK_IDS } from './realroom.js?v=f9ec1b3';
 
 const BUILD_BASE = '1.5.1-lab';
 const buildId = () => `${BUILD_BASE}-${state.look}`; // test rows record which look was on screen

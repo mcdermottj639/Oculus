@@ -3,7 +3,7 @@
 // furniture is the CC0 KayKit Furniture Bits pack, recoloured to a muted palette.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { LOOK, LOOKS, MEDIA, buildRealInvest } from './realroom.js';
+import { LOOK, LOOKS, MEDIA, buildRealInvest } from './realroom.js?v=f9ec1b3';
 
 const MODELS = ['couch', 'armchair', 'table_medium', 'table_medium_long', 'table_low', 'table_small', 'shelf_B_large_decorated', 'shelf_A_big',
   'cabinet_medium_decorated', 'lamp_standing', 'lamp_table', 'rug_rectangle_A', 'rug_oval_A', 'cactus_medium_A', 'chair_A', 'pictureframe_large_A', 'book_set'];
