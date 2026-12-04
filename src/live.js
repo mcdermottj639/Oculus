@@ -46,6 +46,25 @@ async function loadPaper() {
     const bySector = {};
     for (const p of q) bySector[p.sector] = (bySector[p.sector] || 0) + 1;
     const setups = d.funnel?.setupMatches ?? {};
+    // today's scanner price for any name the scan ranked (qualified, near or emerging)
+    const lastBy = {};
+    for (const list of [d.ranked?.emerging, d.ranked?.near, q]) for (const r of list ?? []) if (r.last != null) lastBy[r.sym] = r.last;
+    // paper positions: every pick the weekly paper batches entered, with the daily bars the file stores for it
+    const marks = d.marks ?? [];
+    const positions = [];
+    for (const c of d.cohorts ?? []) for (const k of c.picks ?? []) {
+      if (k.status !== 'entered') continue;
+      const bars = (d.paths?.[c.asOf]?.[k.sym] ?? []).map(([date, open, low, close]) => ({ date, open, low, close }));
+      const scan = lastBy[k.sym] ?? null, bar = bars.length ? bars[bars.length - 1] : null;
+      const m = marks.find(x => x.asOf === c.asOf && x.sym === k.sym) ?? null;
+      positions.push({
+        sym: k.sym, cohort: c.asOf, weightPct: k.w, setup: k.setup, theme: k.theme, entry: k.entryPx, entryDate: k.entryDate, stop: k.stop, tp1: k.tp1, bars,
+        last: scan ?? bar?.close ?? null, lastFrom: scan != null ? 'scan' : bar ? bar.date : null,
+        mark: m && { horizon: m.horizon, ret: m.ret, spyRet: m.spyRet, alpha: m.alpha },
+      });
+    }
+    const m5 = d.metrics?.['5'] ?? null;
+    const sim = d.evaluation?.simulated?.arms?.paper?.perCohort ?? [];
     live.paper = {
       state: 'ok',
       data: {
@@ -54,20 +73,34 @@ async function loadPaper() {
         setups: (setups.A || 0) + (setups.B || 0) + (setups.C || 0),
         qualified: q,
         qualifiedCount: d.funnel?.qualified ?? q.length,
+        nearCount: d.funnel?.near ?? null,
         batch: d.batch ?? null,
         bySector: Object.entries(bySector).sort((a, b) => b[1] - a[1]),
+        positions, cohortCount: (d.cohorts ?? []).length,
+        graded: m5 && { n: m5.n, hit: m5.hit, avgAlpha: m5.avgAlpha, horizon: 5 },
+        techBatchPct: d.concentration?.techBatchPct ?? d.batch?.techBatchPct ?? null,
+        worstNameDrawdownPct: sim.length ? Math.min(...sim.map(x => x.worstNameDrawdownPct ?? 0)) : null,
       },
     };
   } catch (e) { live.paper = { state: 'error', error: String(e.message || e) }; }
 }
 
 // Agentic target weights for the real account. The file's dollar "book" figure is deliberately not kept.
+// entryLo/entryHi and spot are read out of the published entry text ("465-480 (spot 475.46; …)"); spot is the price when the target was set.
+function entryParts(entry) {
+  const s = String(entry ?? '').replace(/,/g, '');
+  const r = s.match(/\$?(\d+(?:\.\d+)?)\s*-\s*\$?(\d+(?:\.\d+)?)/);
+  const sp = s.match(/\$(\d+(?:\.\d+)?) spot/) || s.match(/spot ~?\$?(\d+(?:\.\d+)?)/);
+  return { entryLo: r ? Number(r[1]) : null, entryHi: r ? Number(r[2]) : null, spot: sp ? Number(sp[1]) : null };
+}
 async function loadAgentic() {
   try {
     const d = await getJSON(SRC.agentic);
-    const names = (d.names ?? []).map(n => ({ ticker: n.ticker, sector: n.sector, weightPct: n.weightPct, entry: n.entry, stop: n.stop, target: n.target, thesis: n.thesis }))
+    const names = (d.names ?? []).map(n => ({ ticker: n.ticker, sector: n.sector, weightPct: n.weightPct, entry: n.entry, stop: n.stop, target: n.target, thesis: n.thesis,
+      phaseOut: !!n.phaseOut, capPct: n.singleNameCapPct ?? null, ...entryParts(n.entry) }))
       .sort((a, b) => (b.weightPct || 0) - (a.weightPct || 0));
-    live.agentic = { state: 'ok', data: { asOf: d.asOf, names } };
+    const c = d.construction ?? {};
+    live.agentic = { state: 'ok', data: { asOf: d.asOf, names, active: c.active ?? null, phaseOut: c.phaseOut ?? null } };
   } catch (e) { live.agentic = { state: 'error', error: String(e.message || e) }; }
 }
 

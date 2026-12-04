@@ -10,7 +10,8 @@ The plan doc (Claude Docs, "Spatial HQ Plan") is the only spec. Check it before 
 - `src/rooms.js` builds the four rooms (Operations, Investments, Sports, Study) and says where each room's screens go (`SPOTS`). Shells, skylines and light are drawn in code; furniture is the CC0 KayKit Furniture Bits pack in `assets/furniture/`.
 - `src/realroom.js` is the Build 1.4 realism lab: a realistic Investments room in three looks. `?look=a|b|c` opens that look's Investments room; the A/B/C row (page and headset dock) switches in place. CC0 assets in `assets/real/`. `window.__shq.view(yaw, pitch)` fixes the camera for comparison screenshots.
 - `src/live.js` reads live data, read only, from files Jack's other apps already publish on the same site. It never requests Portfolio's encrypted `data.json` and never copies data into this repo.
-- `src/views.js` draws every screen. `src/content.js` holds app links and the FP513 study cards.
+- `src/invest.js` draws the Investments room's four screens (hero market wall, Apex, Agentic, research desk); one selection (`state.sel`) drives the wall and desk.
+- `src/views.js` draws the other rooms' screens. `src/content.js` holds app links and the FP513 study cards.
 - `src/main.js` is the scene, input (controllers, hand pinch, mouse), screen placement and focus, modes and the headset test log.
 
 ## Records

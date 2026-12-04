@@ -2,6 +2,14 @@
 
 Dated record of choices that are easy to forget. Newest first.
 
+## 2026-12-03 · Build 1.5.0-lab: Investments screens
+- Four screens, not five: hero wall, Apex (amber, left), Agentic (cyan, right), research desk. Drawn in `src/invest.js`.
+- One selection drives the room: `state.sel` is a paper candidate, a paper position or an Agentic name; the wall and desk follow it.
+- No invented price history. Real stored bars where the paper file has them; otherwise levels, plus for candidates a
+  volatility range labelled "not a forecast". Agentic prices are the ones in the published target file, shown with its date.
+- Agentic Performance and Activity stay visibly locked until the encrypted, passphrase-decrypted reader exists.
+- The ticker shows the newest published scan with its timestamp; no keyless public quote source was found.
+
 ## 2026-12-03 · Jack strengthens the lab brief
 - Investments room layout set (concept: `docs/investments-layout-target.png`): ticker band, hero market wall in
   the centre, Apex left, Agentic right, research desk in front. Finish it to an impressive standard before other rooms.
