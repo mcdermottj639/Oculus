@@ -86,7 +86,7 @@ preview), and the scorecard. Readability is judged at Quest 3 viewing distance a
 laptop-sized screenshot. Headset performance stays "unverified" until measured on Jack's Quest 3.
 
 ## Best build so far
-1.5.0-lab · (this commit) · 65 · 2026-12-03 (desktop evidence only). Baseline it replaced: 1.4.2-lab · 4eb9214 · 50.5.
+1.5.0-lab · 2f1278e · 65 · 2026-12-03 (desktop evidence only). Baseline it replaced: 1.4.2-lab · 4eb9214 · 50.5.
 Every later experiment is compared against this entry. If it scores lower, it is reverted and this entry stays.
 Format: build · commit · weighted score · date.
 
