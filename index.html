@@ -40,6 +40,12 @@ th{color:var(--soft);font-weight:500}
 #flatdock{position:fixed;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:max(12px,env(safe-area-inset-bottom,0px));z-index:3;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-width:560px;margin:0 auto}
 #flatdock button{min-height:46px;font-size:13px;padding:6px 4px;background:rgba(27,36,64,.92)}
 #flatdock button.primary{background:var(--lamp)}
+#lookbar{position:fixed;top:max(12px,env(safe-area-inset-top,0px));right:max(12px,env(safe-area-inset-right,0px));left:calc(max(12px,env(safe-area-inset-left,0px)) + 96px);z-index:3;display:flex;justify-content:flex-end;pointer-events:none}
+#look-name{font-family:var(--display);font-size:clamp(17px,4.6vw,26px);font-weight:600;color:var(--lamp-ink);background:var(--lamp);border-radius:12px;padding:8px 14px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 18px rgba(0,0,0,.35)}
+#lookdock{position:fixed;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(max(12px,env(safe-area-inset-bottom,0px)) + 54px);z-index:3;display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr));gap:6px;max-width:560px;margin:0 auto;align-items:center}
+#lookdock span{font-size:12px;color:var(--soft);padding:0 4px;text-shadow:0 1px 3px #000}
+#lookdock button{min-height:46px;font-size:13px;padding:6px 4px;background:rgba(27,36,64,.92)}
+#lookdock button.primary{background:var(--lamp);color:var(--lamp-ink)}
 #menu-pill{position:fixed;top:max(12px,env(safe-area-inset-top,0px));left:max(12px,env(safe-area-inset-left,0px));z-index:3;min-height:44px;padding:8px 18px;border-radius:999px;background:rgba(27,36,64,.9)}
 </style>
 <script type="importmap">
@@ -60,6 +66,7 @@ th{color:var(--soft);font-weight:500}
     <p id="support">Checking for a headset…</p>
     <p id="error" hidden></p>
     <button class="quiet" id="hide-menu" type="button">Look around (flat preview)</button>
+    <p class="tag">Realism lab, Investments room (opens it): <a href="?look=a" data-look="a" style="color:var(--lamp)">Look A</a> · <a href="?look=b" data-look="b" style="color:var(--lamp)">Look B</a> · <a href="?look=c" data-look="c" style="color:var(--lamp)">Look C</a> · <a href="../" style="color:var(--lamp)">Live site</a></p>
   </section>
 
   <section class="card" id="app-card" hidden>
@@ -88,6 +95,13 @@ th{color:var(--soft);font-weight:500}
 </main>
 
 <button id="menu-pill" type="button" hidden>Menu</button>
+<div id="lookbar" hidden><div id="look-name" aria-live="polite"></div></div>
+<nav id="lookdock" aria-label="Investments look" hidden>
+  <span>Look</span>
+  <button type="button" data-look="a">A · Penthouse</button>
+  <button type="button" data-look="b">B · Library</button>
+  <button type="button" data-look="c">C · Daylight</button>
+</nav>
 <nav id="flatdock" aria-label="Rooms" hidden>
   <button type="button" data-zone="ops">Operations</button>
   <button type="button" data-zone="invest">Investments</button>
