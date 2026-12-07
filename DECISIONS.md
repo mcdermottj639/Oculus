@@ -2,6 +2,20 @@
 
 Dated record of choices that are easy to forget. Newest first.
 
+## 2026-12-07 · Production 2.0.0
+
+Jack approved promoting the full Skyline build to the regular Quest link. The release uses realism d589df7 and retains the independent lab. New experiments still require separate approval for promotion. The previous production revision was a41dfc8. The original layout data stays in place. The new dock and screens start with a fresh layout because their dimensions and placement changed. Existing headset test history stays available.
+
+## 2026-12-07 · Skyline only, lab 2.0
+
+Jack chose the Skyline penthouse as the only Investments environment. Retire B/C switching and preloading. Existing look URLs resolve to Skyline. Keep the four work areas, with Investments first on a fresh browser. Reopen the last room thereafter.
+
+The panel dock isolates one readable surface at a time. Focus zoom changes only that surface. The room floor stays fixed when recentering. The desk and controls follow eye height. Layout reset, handedness and undo are available inside the headset. Lab storage has its own prefix on the shared origin. This prevents accidental settings changes across builds but provides no security isolation.
+
+Use dated, published research returns for Agentic comparisons. These are individual security returns, separate from account performance and daily quote history. Draw close lines only for recorded closes. Keep gaps in coverage explicit. Show paper tracking separately from execution status. The Operations reader accepts data literals only.
+
+Keep the encrypted account reader out of this public build. Review upstream public field minimization separately before expanding private features. No credentials, portfolio exports or browser captures belong in the repository.
+
 ## 2026-12-03 · Real first
 - Jack: the Investments room leads with the real account. With nothing selected, the wall and desk show the largest Agentic target; paper stays on its own side.
 

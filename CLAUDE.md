@@ -1,14 +1,14 @@
 # Spatial HQ
 
 Jack's personal spatial workspace for his apps, built for the Meta Quest 3 and any WebXR headset.
-The plan doc (Claude Docs, "Spatial HQ Plan") is the only spec. Check it before changing scope.
+See DECISIONS.md for Jack’s latest direction. Skyline is the only Investments environment. Keep future work in the lab until Jack approves production.
 
 ## Stack
 - Static site, no build step: `index.html` + ES modules in `src/`, three.js 0.160.0 vendored in `vendor/` and loaded through an import map (no CDN scripts).
 - Served by GitHub Pages from the `gh-pages` branch at https://mcdermottj639.github.io/Oculus/. Ship the lab = push `realism`, then run `tools/deploy.sh`: it replaces `/lab/` only and aborts if any production file would change. Ship production = push `main`, then `tools/deploy.sh --production`, only with Jack's approval. Never push a branch straight onto `gh-pages`, and never put lab work at the root without Jack's approval. WebXR needs HTTPS, which Pages provides.
 - `src/panel.js` draws each panel on a 2D canvas used as a texture; hit tests map ray UVs back to canvas regions.
 - `src/rooms.js` builds the four rooms (Operations, Investments, Sports, Study) and says where each room's screens go (`SPOTS`). Shells, skylines and light are drawn in code; furniture is the CC0 KayKit Furniture Bits pack in `assets/furniture/`.
-- `src/realroom.js` is the Build 1.4 realism lab: a realistic Investments room in three looks. `?look=a|b|c` opens that look's Investments room; the A/B/C row (page and headset dock) switches in place. CC0 assets in `assets/real/`. `window.__shq.view(yaw, pitch)` fixes the camera for comparison screenshots.
+- `src/realroom.js` builds Skyline with CC0 assets in `assets/real/`. Old look links open Skyline. Use `window.__shq.view(yaw, pitch)` for matched desktop views.
 - `src/live.js` reads live data, read only, from files Jack's other apps already publish on the same site. It never requests Portfolio's encrypted `data.json` and never copies data into this repo.
 - `src/invest.js` draws the Investments room's four screens (hero market wall, Apex, Agentic, research desk); one selection (`state.sel`) drives the wall and desk.
 - `src/views.js` draws the other rooms' screens. `src/content.js` holds app links and the FP513 study cards.
@@ -16,7 +16,7 @@ The plan doc (Claude Docs, "Spatial HQ Plan") is the only spec. Check it before 
 
 ## Records
 - `DECISIONS.md` holds architecture and security decisions. Add to it when one is made.
-- Bump `BUILD` in `src/main.js` on every release; test rows record it.
+- Bump `BUILD_BASE` in `src/main.js` on every release; test rows record it.
 
 ## Rules
 - Read only. Never write to Jack's other apps or accounts from here.
@@ -24,4 +24,7 @@ The plan doc (Claude Docs, "Spatial HQ Plan") is the only spec. Check it before 
 - Every data screen shows its source's own timestamp and flags stale data. Never fall back to made-up numbers.
 - Every control must work with a hand pinch and a controller.
 - Keep the desktop preview working: it is the fallback and the quick test.
-- Check: `node --check src/*.js`, then load `index.html` over a local server and confirm no console errors.
+- Run `for f in src/*.js; do node --check "$f" || exit 1; done` and `node --test tools/*.test.mjs` from the root with Node 22.
+- Install the optional Quest emulator checks with `npm ci --prefix tools` and `(cd tools && npx playwright install chromium)`. Run `node tools/vrcheck.mjs`. Use `CHROMIUM_PATH` to select an existing Chromium. If network access is unavailable, pass `--feeds /absolute/private/directory` containing the six published feeds by basename. Keep those files and screenshots outside the repository.
+- Test the affected views on each change. Run full emulation on Mondays and after shared input, layout or renderer changes. Record which data and device were used. Keep hardware results separate.
+- A successful scheduled run records its starting revision, tests, end revision or reason for no change, and the served lab version if deployed. If blocked, report the actual error and avoid claiming a deployment. Preserve the morning build and independent afternoon review cadence and the owner's cost limits.
