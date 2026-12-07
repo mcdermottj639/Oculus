@@ -1,6 +1,5 @@
-// Live data, read only, from files Jack's other apps already publish on this same site.
-// Nothing here is private: the Portfolio paper scan, the Operations HQ public page data, and Sports Hub's NFL file.
-// Account data (Portfolio's encrypted data.json) is never requested.
+// Published read-only feeds. Never fetch Portfolio's private account file.
+// Agentic publishes more than this view requires. Retain only the target fields below.
 const BASE = 'https://mcdermottj639.github.io';
 const SRC = {
   paper: `${BASE}/portfolio-dashboard/data/apex-paper-v29.json`,
@@ -12,174 +11,420 @@ const SRC = {
 };
 
 export const live = {
-  paper: { state: 'loading' },   // { state: 'ok'|'loading'|'error', data, error }
+  paper: { state: 'loading' },
   agentic: { state: 'loading' },
   ops: { state: 'loading' },
   nfl: { state: 'loading' },
   loadedAt: null,
 };
-
-const listeners = [];
-export function onLive(fn) { listeners.push(fn); }
-const emit = () => listeners.forEach(fn => fn());
-
-async function getJSON(url) {
-  const r = await fetch(url, { cache: 'no-cache' });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return r.json();
+const listeners = new Set();
+export function onLive(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+function emit() {
+  for (const fn of listeners) fn();
 }
 
-// The Operations HQ files are scripts that assign to window.*. Run each against a private stand-in
-// object so they can't touch this page.
-async function getAssigned(url) {
-  const r = await fetch(url, { cache: 'no-cache' });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  const box = {};
-  new Function('window', await r.text())(box);
-  return box;
+async function read(url, parse = JSON.parse) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 18000);
+  try {
+    const r = await fetch(url, { cache: 'no-store', credentials: 'omit', signal: controller.signal });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return parse(await r.text());
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+// Operations publishes a single window.NAME = object assignment per file.
+// The generated files contain JSON. The hand-written file also uses comments,
+// bare keys, single-quoted strings and trailing commas. Normalize only these
+// literal tokens and let JSON.parse validate the result. Never execute scripts.
+export function parseAssignment(source, name) {
+  const m = /^\s*(?:\/\*[\s\S]*?\*\/\s*)?window\.(HQ_DATA|HQ_LEDGER|HQ_CHECKS)\s*=\s*([\s\S]+?)\s*;?\s*$/.exec(
+    source,
+  );
+  if (!m || m[1] !== name) throw new Error('Unexpected Operations format');
+  if (name !== 'HQ_DATA') return JSON.parse(m[2]);
+  const token =
+    /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[a-zA-Z_$][\w$]*|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[{}\[\],:]/gy;
+  const parts = [];
+  while (token.lastIndex < m[2].length) {
+    const found = token.exec(m[2]);
+    if (!found) throw new Error('Unsupported Operations literal');
+    let s = found[0];
+    if (/^\s|^\//.test(s)) continue;
+    if (s[0] === "'")
+      s = '"' + s.slice(1, -1).replace(/\\.|"/g, (ch) => (ch === "\\'" ? "'" : ch === '"' ? '\\"' : ch)) + '"';
+    if (s === ':' && /^[a-zA-Z_$]/.test(parts.at(-1) || ''))
+      parts[parts.length - 1] = JSON.stringify(parts.at(-1));
+    if ((s === '}' || s === ']') && parts.at(-1) === ',') parts.pop();
+    parts.push(s);
+  }
+  return JSON.parse(parts.join(' '));
+}
+
+const positive = (n) => (Number.isFinite(n) && n > 0 ? n : null);
+const validDay = (d) =>
+  typeof d === 'string' &&
+  /^\d{4}-\d\d-\d\d$/.test(d) &&
+  Number.isFinite(Date.parse(d)) &&
+  new Date(d).toISOString().slice(0, 10) === d;
+const ordered = (rows) => [...rows.values()].sort((a, b) => a.date.localeCompare(b.date));
+
+function paperBars(rows) {
+  const byDay = new Map();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (!Array.isArray(row)) continue;
+    const [date, open, low, close] = row;
+    if (validDay(date) && positive(close))
+      byDay.set(date, { date, open: positive(open), low: positive(low), close, source: 'Paper' });
+  }
+  return ordered(byDay);
+}
+
+// Keep actual dated closes separate from scanner observations and plan prices.
+// SPY appears in multiple weekly batches. Later batches supersede shared dates.
+export function historyFor(sym) {
+  return live.paper.state === 'ok' ? (live.paper.data.history.get(sym) ?? []) : [];
 }
 
 async function loadPaper() {
-  try {
-    const d = await getJSON(SRC.paper);
-    const q = d.ranked?.qualified ?? [];
-    const bySector = {};
-    for (const p of q) bySector[p.sector] = (bySector[p.sector] || 0) + 1;
-    const setups = d.funnel?.setupMatches ?? {};
-    // today's scanner price for any name the scan ranked (qualified, near or emerging)
-    const lastBy = {};
-    for (const list of [d.ranked?.emerging, d.ranked?.near, q]) for (const r of list ?? []) if (r.last != null) lastBy[r.sym] = r.last;
-    // paper positions: every pick the weekly paper batches entered, with the daily bars the file stores for it
-    const marks = d.marks ?? [];
-    const positions = [];
-    for (const c of d.cohorts ?? []) for (const k of c.picks ?? []) {
+  const d = await read(SRC.paper);
+  if (!Array.isArray(d.ranked?.qualified)) throw new Error('Missing paper ranking');
+  const q = d.ranked.qualified;
+  const bySector = Object.create(null);
+  for (const p of q) bySector[p.sector] = (bySector[p.sector] || 0) + 1;
+  const setups = d.funnel?.setupMatches ?? {};
+  const lastBy = new Map();
+  for (const list of [d.ranked.emerging, d.ranked.near, q])
+    for (const r of list ?? []) if (positive(r.last)) lastBy.set(r.sym, r.last);
+  const history = new Map();
+  for (const batch of Object.keys(d.paths || {}).sort()) {
+    for (const [sym, rows] of Object.entries(d.paths[batch] ?? {})) {
+      const byDay = new Map((history.get(sym) || []).map((b) => [b.date, b]));
+      for (const b of paperBars(rows)) byDay.set(b.date, b);
+      history.set(sym, ordered(byDay));
+    }
+  }
+  const positions = [];
+  for (const c of d.cohorts ?? [])
+    for (const k of c.picks ?? []) {
       if (k.status !== 'entered') continue;
-      const bars = (d.paths?.[c.asOf]?.[k.sym] ?? []).map(([date, open, low, close]) => ({ date, open, low, close }));
-      const scan = lastBy[k.sym] ?? null, bar = bars.length ? bars[bars.length - 1] : null;
-      const m = marks.find(x => x.asOf === c.asOf && x.sym === k.sym) ?? null;
+      const bars = paperBars(d.paths?.[c.asOf]?.[k.sym]);
+      const scan = lastBy.get(k.sym),
+        bar = bars.at(-1);
+      const m = (d.marks ?? []).find(
+        (x) =>
+          x.asOf === c.asOf &&
+          x.sym === k.sym &&
+          Number(x.horizon) === 5 &&
+          [x.ret, x.spyRet, x.alpha].every(Number.isFinite),
+      );
       positions.push({
-        sym: k.sym, cohort: c.asOf, weightPct: k.w, setup: k.setup, theme: k.theme, entry: k.entryPx, entryDate: k.entryDate, stop: k.stop, tp1: k.tp1, bars,
-        last: scan ?? bar?.close ?? null, lastFrom: scan != null ? 'scan' : bar ? bar.date : null,
-        mark: m && { horizon: m.horizon, ret: m.ret, spyRet: m.spyRet, alpha: m.alpha },
+        sym: k.sym,
+        cohort: c.asOf,
+        weightPct: k.w,
+        setup: k.setup,
+        theme: k.theme,
+        entry: k.entryPx,
+        entryDate: k.entryDate,
+        stop: k.stop,
+        tp1: k.tp1,
+        bars,
+        last: scan ?? bar?.close ?? null,
+        lastFrom: scan != null ? 'scan' : (bar?.date ?? null),
+        mark: m ? { horizon: 5, ret: m.ret, spyRet: m.spyRet, alpha: m.alpha } : null,
       });
     }
-    const m5 = d.metrics?.['5'] ?? null;
-    const sim = d.evaluation?.simulated?.arms?.paper?.perCohort ?? [];
-    live.paper = {
-      state: 'ok',
-      data: {
-        asOf: d.asOf, rulesVersion: d.rulesVersion, status: d.status,
-        scanned: d.universe?.scanned ?? null,
-        setups: (setups.A || 0) + (setups.B || 0) + (setups.C || 0),
-        qualified: q,
-        qualifiedCount: d.funnel?.qualified ?? q.length,
-        nearCount: d.funnel?.near ?? null,
-        batch: d.batch ?? null,
-        bySector: Object.entries(bySector).sort((a, b) => b[1] - a[1]),
-        positions, cohortCount: (d.cohorts ?? []).length,
-        graded: m5 && { n: m5.n, hit: m5.hit, avgAlpha: m5.avgAlpha, horizon: 5 },
-        techBatchPct: d.concentration?.techBatchPct ?? d.batch?.techBatchPct ?? null,
-        worstNameDrawdownPct: sim.length ? Math.min(...sim.map(x => x.worstNameDrawdownPct ?? 0)) : null,
-      },
-    };
-  } catch (e) { live.paper = { state: 'error', error: String(e.message || e) }; }
+  const m5 = d.metrics?.['5'];
+  const drops = (d.evaluation?.simulated?.arms?.paper?.perCohort ?? [])
+    .map((x) => x.worstNameDrawdownPct)
+    .filter(Number.isFinite);
+  return {
+    asOf: d.status && d.status !== 'ok' ? (d.lastSuccessAsOf ?? null) : d.asOf,
+    rulesVersion: d.rulesVersion,
+    status: d.status,
+    scanned: d.universe?.scanned ?? null,
+    setups: (setups.A || 0) + (setups.B || 0) + (setups.C || 0),
+    qualified: q,
+    qualifiedCount: d.funnel?.qualified ?? q.length,
+    nearCount: d.funnel?.near ?? null,
+    batch: d.batch ?? null,
+    bySector: Object.entries(bySector).sort((a, b) => b[1] - a[1]),
+    positions,
+    history,
+    cohortCount: (d.cohorts ?? []).length,
+    graded:
+      m5 && [m5.n, m5.hit, m5.avgAlpha].every(Number.isFinite)
+        ? { n: m5.n, hit: m5.hit, avgAlpha: m5.avgAlpha, horizon: 5 }
+        : null,
+    techBatchPct: d.concentration?.techBatchPct ?? d.batch?.techBatchPct ?? null,
+    worstNameDrawdownPct: drops.length ? Math.min(...drops) : null,
+  };
 }
 
-// Agentic target weights for the real account. The file's dollar "book" figure is deliberately not kept.
-// entryLo/entryHi and spot are read out of the published entry text ("465-480 (spot 475.46; …)"); spot is the price when the target was set.
-function entryParts(entry) {
-  const s = String(entry ?? '').replace(/,/g, '');
-  const r = s.match(/\$?(\d+(?:\.\d+)?)\s*-\s*\$?(\d+(?:\.\d+)?)/);
-  const sp = s.match(/\$(\d+(?:\.\d+)?) spot/) || s.match(/spot ~?\$?(\d+(?:\.\d+)?)/);
-  return { entryLo: r ? Number(r[1]) : null, entryHi: r ? Number(r[2]) : null, spot: sp ? Number(sp[1]) : null };
+// Prefer typed fields. Legacy target files embed the range and plan price in text.
+// Anchor the range at the beginning so a historical range in commentary cannot replace it.
+function entryParts(n) {
+  const s = String(n.entry ?? '').replace(/,/g, '');
+  const r = s.match(/^\s*\$?(\d+(?:\.\d+)?)\s*[-–—]\s*\$?(\d+(?:\.\d+)?)/);
+  const sp = s.match(/\$(\d+(?:\.\d+)?)\s+spot\b/i) || s.match(/\bspot\s*~?\$?(\d+(?:\.\d+)?)/i);
+  const lo = positive(n.entryLo) ?? positive(Number(r?.[1])),
+    hi = positive(n.entryHi) ?? positive(Number(r?.[2]));
+  const validRange = lo != null && hi != null && lo <= hi;
+  return {
+    entryLo: validRange ? lo : null,
+    entryHi: validRange ? hi : null,
+    spot: positive(n.spot) ?? positive(Number(sp?.[1])),
+  };
 }
+// These are measured trailing returns, in percentage points. They do not
+// establish intermediate prices. Accept only complete, dated claim formats.
+const returnClaim =
+  /^3m\s+([+-]?\d{1,5}(?:\.\d{1,6})?)%\s*,\s*6m\s+([+-]?\d{1,5}(?:\.\d{1,6})?)%(?:\s+vs\.?\s+SPY\s+([+-]?\d{1,5}(?:\.\d{1,6})?)%\s*\/\s*([+-]?\d{1,5}(?:\.\d{1,6})?)%)?\.?$/i;
+function observed(record, sym) {
+  return record?.ticker === sym && record.status === 'observed' && Array.isArray(record.evidence) ? record : null;
+}
+function measuredReturns(record, sym) {
+  const samples = [];
+  for (const row of observed(record, sym)?.evidence ?? []) {
+    if (!validDay(row?.asOf) || typeof row.claim !== 'string' || row.claim.length > 160) continue;
+    const match = returnClaim.exec(row.claim.trim().replace(/−/g, '-'));
+    if (!match) continue;
+    const [m3, m6, spy3, spy6] = match.slice(1).map((v) => (v === undefined ? null : Number(v)));
+    if (m3 < -100 || m6 < -100) continue;
+    const validBenchmark = spy3 != null && spy6 != null && spy3 >= -100 && spy6 >= -100;
+    samples.push({
+      asOf: row.asOf,
+      m3,
+      m6,
+      spy3: validBenchmark ? spy3 : null,
+      spy6: validBenchmark ? spy6 : null,
+    });
+  }
+  if (!samples.length) return null;
+  const latest = samples.sort((a, b) => b.asOf.localeCompare(a.asOf))[0];
+  if (samples.some((r) => r.asOf === latest.asOf && (r.m3 !== latest.m3 || r.m6 !== latest.m6))) return null;
+  if (samples.some((r) => r.asOf === latest.asOf && (r.spy3 !== latest.spy3 || r.spy6 !== latest.spy6))) {
+    return { ...latest, spy3: null, spy6: null, ambiguousBenchmark: true };
+  }
+  return latest;
+}
+export function researchFor(evidence, sym) {
+  const records = evidence?.[sym];
+  const factors = {};
+  for (const key of ['quality', 'growth', 'momentum']) {
+    const r = observed(records?.[key], sym);
+    const dates = new Set(r?.evidence.map((e) => e?.asOf));
+    const date = dates.size === 1 ? [...dates][0] : null;
+    factors[key] =
+      r && Number.isFinite(r.score) && r.score >= 0 && r.score <= 10
+        ? {
+            score: r.score,
+            note: typeof r.note === 'string' ? r.note.slice(0, 500) : '',
+            asOf: validDay(date) ? date : null,
+          }
+        : null;
+  }
+  const returns = measuredReturns(records?.momentum, sym);
+  if (returns) {
+    const spy = measuredReturns(evidence?.SPY?.momentum, 'SPY');
+    if (sym === 'SPY' || returns.ambiguousBenchmark) returns.spy3 = returns.spy6 = null;
+    else if (spy?.asOf === returns.asOf) {
+      // Only share benchmark values across names for the same observation date.
+      const agrees = returns.spy3 == null || (returns.spy3 === spy.m3 && returns.spy6 === spy.m6);
+      returns.spy3 = agrees ? spy.m3 : null;
+      returns.spy6 = agrees ? spy.m6 : null;
+    }
+    delete returns.ambiguousBenchmark;
+  }
+  return { returns, factors };
+}
+
 async function loadAgentic() {
-  try {
-    const d = await getJSON(SRC.agentic);
-    const names = (d.names ?? []).map(n => ({ ticker: n.ticker, sector: n.sector, weightPct: n.weightPct, entry: n.entry, stop: n.stop, target: n.target, thesis: n.thesis,
-      phaseOut: !!n.phaseOut, capPct: n.singleNameCapPct ?? null, ...entryParts(n.entry) }))
-      .sort((a, b) => (b.weightPct || 0) - (a.weightPct || 0));
-    const c = d.construction ?? {};
-    live.agentic = { state: 'ok', data: { asOf: d.asOf, names, active: c.active ?? null, phaseOut: c.phaseOut ?? null } };
-  } catch (e) { live.agentic = { state: 'error', error: String(e.message || e) }; }
+  const d = await read(SRC.agentic);
+  if (!Array.isArray(d.names)) throw new Error('Missing targets');
+  const names = d.names
+    .filter((n) => typeof n?.ticker === 'string')
+    .map((n) => ({
+      ticker: n.ticker,
+      sector: n.sector,
+      weightPct: n.weightPct,
+      entry: n.entry,
+      stop: positive(n.stop),
+      target: positive(n.target),
+      thesis: n.thesis,
+      phaseOut: !!n.phaseOut,
+      capPct: n.singleNameCapPct ?? null,
+      ...entryParts(n),
+      ...researchFor(d.research?.evidence, n.ticker),
+    }))
+    .sort((a, b) => (b.weightPct || 0) - (a.weightPct || 0));
+  const c = d.construction ?? {};
+  return { asOf: d.asOf, names, active: c.active ?? null, phaseOut: c.phaseOut ?? null };
 }
 
 async function loadOps() {
-  try {
-    const [a, b, c] = await Promise.all([getAssigned(SRC.hqData), getAssigned(SRC.hqLedger), getAssigned(SRC.hqChecks).catch(() => ({}))]);
-    const D = a.HQ_DATA, L = b.HQ_LEDGER, K = c.HQ_CHECKS?.items ?? {};
-    if (!D || !L) throw new Error('Operations HQ data missing');
-    const ledgerAt = Date.parse(L.asOfISO);
-    const open = (D.needs ?? []).filter(n => {
+  const file = (url, name) => read(url, (text) => parseAssignment(text, name));
+  const [D, L, checks] = await Promise.all([
+    file(SRC.hqData, 'HQ_DATA').catch(() => null),
+    file(SRC.hqLedger, 'HQ_LEDGER'),
+    file(SRC.hqChecks, 'HQ_CHECKS').catch(() => null),
+  ]);
+  if (!Array.isArray(L.areas)) throw new Error('Missing ledger');
+  const ledgerAt = Date.parse(L.asOfISO);
+  const open = (Array.isArray(D?.needs) ? D.needs : [])
+    .filter((n) => {
       if (n.hideWhenLedgerAfter && ledgerAt > Date.parse(n.hideWhenLedgerAfter)) return false;
-      if (n.key && K[n.key] && K[n.key].state && K[n.key].state !== 'open') return false;
-      return true;
+      const state = checks?.items?.[n.key]?.state;
+      return !state || state === 'open';
+    })
+    .map((n) => ({
+      title: n.title,
+      note: (n.chip || '').replace(/^Waiting on you\s*·\s*/i, ''),
+      who: n.who,
+      desc: n.desc || '',
+      steps: Array.isArray(n.steps) ? n.steps.filter((x) => typeof x === 'string') : [],
+    }));
+  const items = [
+    ...open,
+    ...(L.blockers ?? []).map((x) => ({ title: x.text, note: x.hint || '', who: x.who, desc: '', steps: [] })),
+  ];
+  const areas = L.areas.map((ar) => {
+    const counts = { ok: 0, norec: 0, fail: 0, other: 0, verified: 0 };
+    const tasks = ar.tasks.map((t) => {
+      const status = ['ok', 'norec', 'fail'].includes(t.s) ? t.s : 'other';
+      counts[status]++;
+      const verified = status === 'ok' && t.v === 'yes';
+      if (verified) counts.verified++;
+      return { name: t.n, last: t.l || '', status: t.s || 'other', verified };
     });
-    const blockers = L.blockers ?? [];
-    const needs = [
-      ...open.filter(n => n.who === 'jack').map(n => ({ title: n.title, note: (n.chip || '').replace(/^Waiting on you\s*·\s*/i, '') })),
-      ...blockers.filter(x => x.who === 'jack').map(x => ({ title: x.text, note: '' })),
-    ];
-    const blocked = [
-      ...open.filter(n => n.who !== 'jack').map(n => ({ title: n.title, who: n.who })),
-      ...blockers.filter(x => x.who !== 'jack').map(x => ({ title: x.text, who: x.who })),
-    ];
-    const areas = (L.areas ?? []).map(ar => {
-      const c = { ok: 0, norec: 0, fail: 0, other: 0 };
-      for (const t of ar.tasks) c[t.s in c ? t.s : 'other']++;
-      return { name: ar.name, total: ar.tasks.length, ...c };
-    });
-    live.ops = { state: 'ok', data: { asOf: L.asOfISO, needs, blocked, areas, paused: (L.paused ?? []).length } };
-  } catch (e) { live.ops = { state: 'error', error: String(e.message || e) }; }
+    return { name: ar.name, total: tasks.length, ...counts, tasks };
+  });
+  const partial = [!Array.isArray(D?.needs) && 'Open items unavailable', !checks?.items && 'Checks unavailable']
+    .filter(Boolean)
+    .join(' · ');
+  return {
+    asOf: L.asOfISO,
+    needs: items.filter((x) => x.who === 'jack'),
+    blocked: items.filter((x) => x.who !== 'jack'),
+    areas,
+    partial,
+    paused: (L.paused ?? []).length,
+  };
 }
 
+function scoreStatus(g) {
+  const status = String(g.status?.type?.state ?? g.status ?? '').toLowerCase();
+  if (
+    g.completed === true ||
+    g.status?.type?.completed === true ||
+    ['final', 'complete', 'completed', 'post'].includes(status)
+  )
+    return 'Final';
+  return ['live', 'in_progress', 'in progress', 'in'].includes(status) ? 'Live' : 'Score';
+}
 async function loadNfl() {
-  try {
-    const d = await getJSON(SRC.nfl);
-    const season = d.currentSeason;
-    const games = (d.games ?? []).filter(g => g.season === season && g.homeScore != null);
-    const week = Math.max(...games.map(g => g.week));
-    const slim = games.filter(g => g.week === week).map(g => ({
-      id: g.id, date: g.date, home: g.home, away: g.away, homeScore: Math.round(g.homeScore), awayScore: Math.round(g.awayScore),
-      sides: Object.fromEntries([g.home, g.away].map(t => {
-        const s = g.sides?.[t] ?? {};
-        return [t, { passEPA: s.passEPA ?? null, rushEPA: s.rushEPA ?? null, plays: s.plays ?? null, success: s.success ?? null, qb: s.qbs?.[0]?.name ?? null }];
-      })),
-    })).sort((x, y) => Date.parse(x.date) - Date.parse(y.date));
-    live.nfl = { state: 'ok', data: { asOf: d.generatedAt, season, week, games: slim } };
-  } catch (e) { live.nfl = { state: 'error', error: String(e.message || e) }; }
+  const d = await read(SRC.nfl);
+  if (!Array.isArray(d.games)) throw new Error('Missing schedule');
+  const season = d.currentSeason;
+  const scored = d.games.filter(
+    (g) =>
+      g.season === season &&
+      Number.isFinite(g.week) &&
+      Number.isFinite(g.homeScore) &&
+      Number.isFinite(g.awayScore),
+  );
+  const week = scored.reduce((max, g) => Math.max(max, g.week), 0) || null;
+  const games = scored
+    .filter((g) => g.week === week)
+    .map((g) => ({
+      id: g.id,
+      date: g.date,
+      home: g.home,
+      away: g.away,
+      status: scoreStatus(g),
+      homeScore: Math.round(g.homeScore),
+      awayScore: Math.round(g.awayScore),
+      sides: Object.fromEntries(
+        [g.home, g.away].map((t) => {
+          const s = g.sides?.[t] ?? {};
+          return [
+            t,
+            {
+              passEPA: s.passEPA ?? null,
+              rushEPA: s.rushEPA ?? null,
+              plays: s.plays ?? null,
+              success: s.success ?? null,
+              qb: s.qbs?.[0]?.name ?? null,
+            },
+          ];
+        }),
+      ),
+    }))
+    .sort((x, y) => Date.parse(x.date) - Date.parse(y.date));
+  return { asOf: d.generatedAt, season, week, games };
 }
 
 let loading = false;
 export async function loadLive() {
   if (loading) return;
   loading = true;
-  for (const k of ['paper', 'agentic', 'ops', 'nfl']) if (live[k].state !== 'ok') live[k] = { state: 'loading' };
-  emit();
-  await Promise.all([loadPaper().then(emit), loadAgentic().then(emit), loadOps().then(emit), loadNfl().then(emit)]);
-  live.loadedAt = Date.now();
-  loading = false;
-  emit();
+  try {
+    const feeds = { paper: loadPaper, agentic: loadAgentic, ops: loadOps, nfl: loadNfl };
+    for (const k of Object.keys(feeds)) if (live[k].state !== 'ok') live[k] = { state: 'loading' };
+    emit();
+    await Promise.all(
+      Object.entries(feeds).map(async ([key, load]) => {
+        try {
+          live[key] = { state: 'ok', data: await load() };
+        } catch (e) {
+          const error =
+            e.name === 'AbortError'
+              ? 'Request timed out'
+              : /^HTTP \d{3}$/.test(e.message)
+                ? e.message
+                : 'Check the connection or published file';
+          live[key] = { state: 'error', error };
+        }
+        emit();
+      }),
+    );
+    live.loadedAt = Date.now();
+    emit();
+  } finally {
+    loading = false;
+  }
 }
 
-// How old each source may get before its screen is flagged stale, in hours.
-// Paper scan runs each weekday morning; Agentic refreshes weekly; the ledger twice a day; NFL weekly.
-const MAX_AGE_H = { paper: 30, agentic: 8 * 24, ops: 16, nfl: 8 * 24 };
-export function isStale(key) {
+// Allow a Friday paper scan through Monday morning in New York. After that
+// it must not inherit a full extra day merely because the viewer opened on Monday.
+const eastern = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York',
+  weekday: 'short',
+  hour: '2-digit',
+  hourCycle: 'h23',
+});
+export function isStale(key, now = Date.now()) {
   const s = live[key];
-  if (s.state !== 'ok') return false;
+  if (s?.state !== 'ok') return false;
   const t = Date.parse(s.data.asOf);
-  if (!Number.isFinite(t)) return true;
-  let limit = MAX_AGE_H[key];
-  // the paper scan doesn't run on weekends: allow Friday's scan through Monday morning
-  if (key === 'paper') { const day = new Date().getDay(); if (day === 6) limit += 24; if (day === 0) limit += 48; if (day === 1) limit += 72; }
-  return (Date.now() - t) / 36e5 > limit;
+  if (!Number.isFinite(t) || t > now + 5 * 60000) return true;
+  let hours = { paper: 30, agentic: 8 * 24, ops: 16, nfl: 8 * 24 }[key];
+  if (key === 'paper') {
+    if (s.data.status && s.data.status !== 'ok') return true;
+    const local = Object.fromEntries(eastern.formatToParts(now).map((p) => [p.type, p.value]));
+    if (local.weekday === 'Sat') hours += 24;
+    if (local.weekday === 'Sun' || (local.weekday === 'Mon' && Number(local.hour) < 10)) hours += 48;
+  }
+  return (now - t) / 36e5 > hours;
 }
 
-// "Dec 3, 7:57 AM" in the viewer's own time zone. Date-only stamps show just the date.
 export function stamp(iso) {
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return '';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return new Date(iso + 'T12:00:00').toLocaleDateString([], { month: 'short', day: 'numeric' });
-  return new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  if (!Number.isFinite(Date.parse(iso))) return 'Undated';
+  const date = new Date(validDay(iso) ? iso + 'T12:00:00' : iso);
+  return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }

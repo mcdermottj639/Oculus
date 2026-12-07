@@ -4,16 +4,23 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
-## How the two agents work together (Dec 4 to 24)
-- Morning agent (Fable model, 3:34 AM Eastern): leads the bigger change of the day, one meaningful change per run.
-- Afternoon agent (Opus model, 3:34 PM Eastern): an **independent reviewer**, not a follower. It re-renders,
-  re-measures and re-scores the morning's work from scratch, challenges the morning's design decisions on their
-  merits, reverts the change if it is worse than the best build, and makes one improvement of its own, which may
-  take a different direction from the morning's if the evidence supports that.
-- They never talk directly. They coordinate here: every entry ends with a short handoff note for the other agent
-  (what was verified, any disagreement, the weakness to tackle next). Read the latest handoff before choosing work.
-- If the two disagree on a score by more than 5 points, both views stay in the log with their evidence and Jack decides.
-- Both push to `realism` only: pull with rebase before pushing, and never rewrite the other agent's history.
+## 2026-12-07 · 2.0.0-lab · Skyline only
+
+**Keep for evaluation in the lab.** Started from realism f9ec1b3. Production stays on main a41dfc8 until Jack approves promotion. Jack chose Skyline. Existing look links lead to it. Leave the retired assets unused. The older directions below are history wherever this entry supersedes them.
+
+- Fresh sessions open Investments. The next visit restores the last room. The central wall distinguishes a plan, a scan and a dated close. Select a name on either side and inspect a point on the desk. The Dec 7 replay had 12 Agentic targets with published period returns, 8 tracked paper picks and 33 radar entries. All 53 selections and research pages were exercised. Only chart the closes actually supplied. Keep the benchmark date aligned. Never infer a fill from a crossed level.
+- Operations separates reported success from evidence. Sports pages through games and handles empty weeks. Study saves progress and the timer deadline. Phone portrait has scrollable, interactive panels. Lab preferences are separate. Production preferences were preserved in the reset check.
+- The new VR dock starts below the right panel. Focus isolates one panel. Layout controls zoom, side, reset and undo. Both rays can highlight controls. Floor height stays fixed. The desk follows calibration. Only active rooms keep their large panel canvas allocations.
+- Checks used desktop Chromium, system fallback fonts and Quest 3 emulation. Live public files loaded in the desktop run. A 390 × 844 check covered close inspection, SPY, radar paging, card grading, timer, reload and isolated reset. The three automated feed tests include failed reads, same-date comparisons and rejection of executable input. Keep captures and replay files outside this public repo.
+- Full Quest 3 emulation passed in seated VR with a trigger and standing mixed reality with pinch. Both covered all rooms, height calibration, sampled panel sightlines at the center, focus, drag, reset, undo, exit and re-entry with independent layouts after reload. The Investments stereo sample reported 130 draw calls, 87,474 triangles and 51 textures. Mixed reality reported 24 calls, 40 triangles and 51 textures. These are renderer counters on a desktop.
+
+**Provisional visual review, desktop and emulation only.** Readability 7/10. The date and plan are easier to find, though small chart labels still need Focus. Functionality 8/10. Selection, paging and failure handling improved. Daily coverage is partial. Realism 6/10. The skyline is clearer and desk shadows ground the objects. Nearby materials still need work. Interaction 8/10. The dock clears the desk at calibrated center and focus reduces clutter. Performance remains unscored. That gives 66 of 90 assessed points, with 10 points pending. Keep the previous comparison baseline until hardware review.
+
+**Next review.** Compare seated and standing in both modes. Check legibility at 1, 2, 3 m and at the 3.2 m wall. Try ten selections per input, off-center views, maximum zoom and app return. Log ten minutes of headset timing and comfort. Hardware clarity, frame rate and passthrough remain unverified. Keep private account features locked. Review unnecessary fields at the upstream publisher separately.
+
+**Scheduled work.** Keep the owner's existing cadence and budget. Verify each job can access this repository and record the start, checks, result and served revision. This manual build gives no evidence that scheduled jobs can publish. Use tools/vrcheck.mjs as described in CLAUDE.md. Append the next independent review here.
+
+## Earlier brief and experiment history
 
 ## Priorities and backlog (Jack, Dec 3 evening — see DECISIONS.md)
 Finish Investments to a genuinely impressive standard before touching other rooms. It sets the design system the
@@ -85,7 +92,7 @@ check (every room still loads, every screen still draws, no new console errors, 
 preview), and the scorecard. Readability is judged at Quest 3 viewing distance and field of view, not from a
 laptop-sized screenshot. Headset performance stays "unverified" until measured on Jack's Quest 3.
 
-## Best build so far
+## Historical comparison baseline
 1.5.0-lab · 2f1278e · 65 · 2026-12-03 (desktop evidence only). Baseline it replaced: 1.4.2-lab · 4eb9214 · 50.5.
 Every later experiment is compared against this entry. If it scores lower, it is reverted and this entry stays.
 Format: build · commit · weighted score · date.
