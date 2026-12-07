@@ -1,6 +1,6 @@
 // FP513 progress lives on this device. Missed review filters the same queue,
 // so a grade counts once whether it came from the full deck or a retry.
-import { CARDS } from './content.js?v=6d7312e';
+import { CARDS } from './content.js?v=7d8e4f1';
 
 const ids = () => CARDS.map((_, i) => i);
 const isCard = (i) => Number.isInteger(i) && i >= 0 && i < CARDS.length;

@@ -4,6 +4,16 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
+## 2026-12-07 · 2.2.0 · Sports expansion and Top 25 filter
+
+**Keep the expanded Sports room in Skyline.** Started at production ecdb011 and lab 1527437. Jack requested the expansion on Quest and limited both college sports to Top 25 games.
+
+- Today combines five boards with a scrolling ticker, four selectable matchups per page and the latest available saved winner forecasts. The first layout let college basketball fill the wall. Within each priority group the first game of each league now appears before repeats. Live games and the Eagles and Red Sox retain priority.
+- The league panel opens dated scores, team schedules and standings. The wall links to the research desk and My leagues. The original NFL week browser and comparison remain accessible.
+- December 7 ESPN data had 20 men's college basketball games. Two qualified. No FBS games qualified. One NFL and four NBA games were unaffected. The rank check also applies to team schedules. Empty dates, missing ranks and failed requests have separate handling.
+- Browser checks covered all five score and standings feeds, both favorite schedules, public Sports Hub model reads, and the Nectars archive. The public current standings were dated October 1. They are marked stale. Private display checks use synthetic records only.
+- Desktop and emulated checks cannot establish frame rate, optical readability, tracking or comfort on a physical Quest 3. Hardware performance remains unscored.
+
 ## 2026-12-07 · 2.1.0 · All four rooms
 
 **Keep the integrated redesign.** Started at production 72fec4d and lab d589df7. Jack expanded the scope to all rooms on the live site. Earlier Investments-only priority notes are historical. Keep experiments separate from production.

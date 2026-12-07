@@ -2,6 +2,16 @@
 
 Dated record of choices that are easy to forget. Newest first.
 
+## 2026-12-07 · Sports across five leagues · 2.2.0
+
+Jack requested the expanded Sports room in live Skyline. The standing rule for college games is Top 25 only. A game qualifies if ESPN supplies a rank from 1 through 25 for either participant at that event. An unranked opponent is fine. Hide games without a qualifying rank, including future games whose ranks are unknown. Apply this rule to the daily wall, ticker, date browsing, schedules and individual forecasts. Full standings remain available for context. Label broader model statistics explicitly and keep individual unverified college games out of those views.
+
+The default Sports link opens Today. Add `&league=nfl`, `nba`, `mlb`, `cfb` or `cbb` to `?room=sports` for a specific board. Use `&team=PHI` or `&team=BOS` for a favorite. The old NFL comparison is available under NFL archive.
+
+The room checks today's ESPN boards roughly once per minute while active. A check time describes the request. Scores may lag. Mark stale or unavailable sources. Sports Hub predictions are saved pregame estimates, with separate grading and research labels. Missing markets stay empty. This is a display filter in Spatial HQ. It does not change source apps, model training or pool entries.
+
+Nectars standings use the dated public table and season archive. Reading a saved matchup or Pick’em summary requires a tap and the same browser profile as Sports Hub. Clear displayed private copies on departure. Do not sign into accounts, upload local records or infer Survivor eligibility. Use the source app for entries and private pool state.
+
 ## 2026-12-07 · All four rooms · 2.1.0
 
 Jack wants the improvements live across Spatial HQ. Give all four rooms the same attention going forward. Keep Skyline as the sole environment. One shared shell supports a separate workspace, lighting and screen arrangement for each activity. Keep the market ticker in Investments only.

@@ -2,6 +2,10 @@
 //   npm ci --prefix tools && (cd tools && npx playwright install chromium)
 //   node tools/vrcheck.mjs [--feeds /outside/repo/public-feeds] [--shots /outside/repo/results]
 //   node tools/vrcheck.mjs --published production   (or --published lab)
+//   node tools/vrcheck.mjs --sports-only [--feeds /outside/repo/public-feeds [--espn /outside/repo/espn]]
+// --feeds simulates outages for optional Sports providers. --espn adds ESPN replay files named
+// {nfl,mlb,nba,college-football,mens-college-basketball}-{board,stand}.json, phisched.json and
+// bossched.json. Use a current scoreboard capture to exercise the Today game picker.
 // Published mode loads the deployed page, assets, fonts and feeds over HTTPS without replay.
 // Set CHROMIUM_PATH to use an existing Chromium. --feeds replays public files by their original
 // basenames. Local checks use system fonts. Keep feeds, screenshots and private data out of git.
@@ -18,16 +22,19 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const root = fileURLToPath(new URL('../', import.meta.url));
 const {
-  values: { feeds, shots, published },
+  values: { feeds, shots, published, espn, 'sports-only': sportsOnly },
 } = parseArgs({
   options: {
     feeds: { type: 'string' },
     shots: { type: 'string' },
+    espn: { type: 'string' },
+    'sports-only': { type: 'boolean' },
     published: { type: 'string' },
   },
 });
 assert(!published || ['production', 'lab'].includes(published), '--published needs production or lab');
 assert(!(published && feeds), 'Published checks always load deployed feeds');
+assert(!espn || feeds, '--espn requires --feeds');
 const localBuild = published
   ? null
   : (await readFile(join(root, 'src/main.js'), 'utf8')).match(/\bBUILD_BASE\s*=\s*['"]([^'"]+)['"]/)?.[1];
@@ -45,6 +52,55 @@ const sources = new Set([
 ]);
 const faults = new Set(),
   received = new Set();
+const leagues = { nfl: 'nfl', nba: 'nba', mlb: 'mlb', cfb: 'college-football', cbb: 'mens-college-basketball' };
+const outages = new Map(),
+  verifiedFallback = new Set();
+function optionalSource(u) {
+  if (u.origin === base.origin) {
+    if (u.pathname === '/League-History/season/current.json') return 'club';
+    if (u.pathname === '/League-History/history.js') return 'history';
+    if (/^\/Sports-Hub\/(supabase-config\.js|data\/(nfl-football|nba|cbb)-validation\.json)$/.test(u.pathname))
+      return 'models';
+  }
+  if (u.hostname.endsWith('.supabase.co') && u.pathname === '/rest/v1/ai_predictions') return 'models';
+  if (u.origin !== 'https://site.api.espn.com') return;
+  const m = u.pathname.match(
+    /^\/apis\/(?:site\/)?v2\/sports\/(?:football|basketball|baseball)\/([^/]+)\/(scoreboard|standings|teams\/(phi|bos|\d+)\/schedule)$/,
+  );
+  if (!m || !Object.values(leagues).includes(m[1])) return;
+  if (/^\d+$/.test(m[3])) return m[1] + '-team-' + m[3];
+  return m[3] ? m[3] + 'sched' : m[1] + (m[2] === 'scoreboard' ? '-board' : '-stand');
+}
+// Derive the expected ranked slates independently from raw ESPN responses.
+// No app parsing or filters are reused. Standings are intentionally unfiltered.
+const rankedBoards = new Map();
+const eastern = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'America/New_York',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+function rankedIds(raw, day) {
+  return raw.events
+    .filter((e) => {
+      const game = e.competitions?.[0],
+        date = Date.parse(game?.date || e.date);
+      return (
+        Number.isFinite(date) &&
+        (!day || eastern.format(date).replaceAll('-', '') === day) &&
+        game?.competitors?.some((c) => {
+          const rank = Number(c.curatedRank?.current);
+          return Number.isInteger(rank) && rank >= 1 && rank <= 25;
+        })
+      );
+    })
+    .map((e) => String(e.id))
+    .sort();
+}
+function fallback(key) {
+  assert(outages.has(key), 'App showed unavailable data without an observed outage for ' + key);
+  verifiedFallback.add(key);
+}
 let firstBuild;
 let phase = 'startup';
 if (shots) {
@@ -66,12 +122,44 @@ try {
   page.on('pageerror', (e) => faults.add(e.stack?.split('\n').slice(0, 3).join(' ') || e.message));
   page.on('response', (r) => {
     const u = new URL(r.url());
-    if (r.status() >= 400) faults.add('HTTP ' + r.status() + ' ' + u.pathname);
+    const key = optionalSource(u);
+    if (r.ok() && /^(college-football|mens-college-basketball)-(board|team-\d+)$/.test(key)) {
+      const day = u.searchParams.get('dates') || '';
+      rankedBoards.set(
+        key + day,
+        r
+          .json()
+          .then((raw) => rankedIds(raw, day))
+          .catch(() => null),
+      );
+    }
+    if (key && (r.status() === 429 || r.status() >= 500)) outages.set(key, 'HTTP ' + r.status());
+    else if (r.status() >= 400) faults.add('HTTP ' + r.status() + ' ' + u.pathname);
     if (u.origin === base.origin && r.ok()) received.add(u.pathname);
   });
-  page.on('requestfailed', (r) => faults.add(r.failure().errorText + ' ' + new URL(r.url()).pathname));
+  page.on('requestfailed', (r) => {
+    const u = new URL(r.url()),
+      key = optionalSource(u),
+      reason = r.failure().errorText;
+    if (
+      key &&
+      /^net::ERR_(ABORTED|TIMED_OUT|NAME_NOT_RESOLVED|CONNECTION_\w+|INTERNET_DISCONNECTED|FAILED)$/.test(reason)
+    )
+      outages.set(key, reason);
+    else faults.add(reason + ' ' + u.pathname);
+  });
   page.on('console', (m) => {
-    if (m.type() === 'error') faults.add(m.text().slice(0, 180));
+    if (m.type() !== 'error') return;
+    // HTTP and transport errors already carry a precise path above. Keep JS,
+    // CORS, missing modules and unexpected provider responses as hard failures.
+    if (m.text().startsWith('Failed to load resource') && optionalSource(new URL(m.location().url || url, url)))
+      return;
+    faults.add(
+      m
+        .text()
+        .replace(/\?[^\s']+/g, '')
+        .slice(0, 180),
+    );
   });
 
   // Playwright serves the checkout under the matching site path in a disposable browser context.
@@ -82,6 +170,14 @@ try {
       try {
         if (route.request().method() !== 'GET') throw Error('Unexpected method');
         if (u.host === 'fonts.googleapis.com') return await route.fulfill({ contentType: 'text/css', body: '' });
+        const key = optionalSource(u);
+        if (key) {
+          if (!feeds) return await route.continue();
+          const headers = { 'access-control-allow-origin': '*' };
+          if (espn && u.host === 'site.api.espn.com')
+            return await route.fulfill({ headers, path: join(espn, key + '.json') });
+          return await route.fulfill({ headers, status: 503, json: { error: 'Offline test' } });
+        }
         if (u.origin !== base.origin) throw Error('Unexpected host');
         if (u.pathname.startsWith(base.pathname)) {
           const file = decodeURIComponent(u.pathname.slice(base.pathname.length)) || 'index.html';
@@ -111,6 +207,21 @@ try {
   // Convert canvas coordinates to world coordinates using the actual mesh segments.
   // Aiming at coordinates on a flat tangent plane misses controls on a curved wall.
   await page.addInitScript(() => {
+    // Keep only each canvas's latest draw in memory. Verify a wearer gets
+    // a visible error or empty state, not merely an internal status flag.
+    const labels = new WeakMap(),
+      proto = CanvasRenderingContext2D.prototype;
+    const { clearRect, fillText } = proto;
+    proto.clearRect = function (...args) {
+      labels.set(this, []);
+      return clearRect.apply(this, args);
+    };
+    proto.fillText = function (...args) {
+      labels.get(this)?.push(String(args[0]));
+      return fillText.apply(this, args);
+    };
+    window.drawn = (id) => (__shq.panels[id].mesh.visible ? labels.get(__shq.panels[id].ctx) || [] : []);
+    window.ids = (id) => __shq.panels[id].regions.map((r) => r.id);
     window.panelPoint = (mesh, u, v) => {
       const n = mesh.geometry.parameters.widthSegments,
         pos = mesh.geometry.attributes.position;
@@ -217,15 +328,35 @@ try {
   }
   async function tap(id, region) {
     await aim(id, region);
-    await press(1);
     if (region === 'exit') {
+      await press(1);
       await wait(() => !__shq.renderer.xr.isPresenting && !__shq.state.mode);
       await press(0);
-    } else {
-      await frames(2);
-      await press(0);
-      await frames(2);
+      return;
     }
+    // Synchronize each trigger/pinch with native XR events. Extra frame
+    // sleeps on every control make the full software-rendered run very slow.
+    await page.evaluate(async () => {
+      const session = __shq.renderer.xr.getSession();
+      for (const [event, value] of [
+        ['selectstart', 1],
+        ['selectend', 0],
+      ]) {
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(Error('Missing ' + event)), 30000);
+          session.addEventListener(
+            event,
+            () => {
+              clearTimeout(timer);
+              resolve();
+            },
+            { once: true },
+          );
+          if (device.primaryInputMode === 'hand') device.hands.right.updatePinchValue(value);
+          else device.controllers.right.updateButtonValue('trigger', value);
+        });
+      }
+    });
   }
   async function measure(mode, room) {
     const counts = await page.evaluate(() => {
@@ -286,7 +417,7 @@ try {
   }
   const panels = {
     study: ['deck', 'session'],
-    sports: ['board', 'league', 'game'],
+    sports: ['board', 'league', 'game', 'sportsdesk'],
     ops: ['health', 'needs', 'today'],
     invest: ['agentic', 'hero', 'apex', 'desk'],
   };
@@ -327,7 +458,7 @@ try {
     await tap('session', 'timer-reset');
     assert.equal(await page.evaluate(() => __shq.state.timer.running), false, 'Reset timer');
   }
-  async function sports() {
+  async function archive() {
     // A championship week may contain only one matchup. Exercise the week
     // navigator when available before choosing a different game.
     if (await page.evaluate(() => __shq.panels.league.regions.some((r) => r.id === 'prev-week'))) {
@@ -358,6 +489,274 @@ try {
     assert.notEqual(selected, previous, 'Select another matchup');
     assert.equal('game-' + selected, choice, 'Matchup selection');
   }
+  async function controls(id, ...expected) {
+    const actual = await page.evaluate((id) => ids(id), id);
+    for (const key of expected) assert(actual.includes(key), 'Missing ' + id + '/' + key);
+  }
+  async function label(id, pattern) {
+    assert(
+      await page.evaluate(([id, re]) => drawn(id).some((t) => new RegExp(re, 'i').test(t)), [id, pattern]),
+      id + ' should display ' + pattern,
+    );
+  }
+  async function ranked(table, key, source = leagues[key] + '-board') {
+    const slate = await page.evaluate(
+      ([table, key]) => {
+        const e = testScores[table][key];
+        return e?.state === 'ok'
+          ? {
+              date: e.date,
+              ids: e.data.games.map((g) => String(g.id)).sort(),
+              ranked: e.data.games.every((g) =>
+                [g.awayRank, g.homeRank].some((n) => Number.isInteger(n) && n >= 1 && n <= 25),
+              ),
+            }
+          : null;
+      },
+      [table, key],
+    );
+    if (!slate) return;
+    const expected = await rankedBoards.get(source + (slate.date || '').replaceAll('-', ''));
+    assert.deepEqual(slate.ids, expected, key + ' ' + table + ' must contain exactly the ESPN Top 25 matchups');
+    assert(slate.ranked, 'Every college game needs a verified Top 25 rank');
+    if (table !== 'today') {
+      await label('league', 'Top 25');
+      const visible = await page.evaluate(() =>
+        ids('league')
+          .filter((id) => id.startsWith('game-'))
+          .map((id) => id.slice(5)),
+      );
+      assert(
+        visible.every((id) => expected.includes(id)),
+        'Unranked matchup was selectable',
+      );
+    }
+  }
+  async function scores(table, key, source) {
+    phase = 'read ' + table + '/' + key;
+    await wait(
+      ([table, key]) => {
+        const e = testScores[table][key];
+        return e && e.state !== 'loading' && !e.refreshing;
+      },
+      [table, key],
+    );
+    await frames(1); // Paint the settled feed before inspecting canvas text and controls.
+    const entry = await page.evaluate(
+      ([table, key]) => {
+        const e = testScores[table][key],
+          rows = e.data?.games ?? e.data?.rows;
+        return { state: e.state, error: !!e.error, count: rows?.length, day: e.date };
+      },
+      [table, key],
+    );
+    if (entry.error) {
+      await label('league', entry.state === 'ok' ? 'Stale' : 'unavailable');
+      if (entry.state === 'error') await controls('league', 'league-refresh', 'open-archive');
+      fallback(source);
+    }
+    if (entry.state === 'error') {
+      assert(entry.error, 'Unexpected feed error without reason');
+      return 'offline';
+    }
+    assert.equal(entry.state, 'ok', source);
+    assert(Number.isInteger(entry.count), 'Missing row list ' + source);
+    const standings = table === 'standings';
+    if (!standings && /^(cfb|cbb)(:|$)/.test(key)) await ranked(table, key, source);
+    if (!entry.count)
+      await label(
+        'league',
+        standings ? 'No standings' : 'No .*games|No published schedule|No .*ranked|No .*matchups',
+      );
+    else {
+      const item = await page.evaluate(
+        (standings) => ids('league').find((id) => (standings ? /^standing-\d/ : /^game-/).test(id)),
+        standings,
+      );
+      assert(item, source + ' has data but no selectable rows');
+      if (!standings) {
+        await tap('league', item);
+        assert.equal(await page.evaluate(() => String(__shq.state.scoreGame)), item.slice(5), 'Selected game');
+        if (entry.count === 1 && (await page.evaluate(() => ids('board').includes('schedule-away'))))
+          await controls('board', 'schedule-home');
+        else await controls('board', 'pick-' + item.slice(5));
+        // Match both visible team abbreviations to the selected ESPN record.
+        assert(
+          await page.evaluate(
+            ([table, key]) => {
+              const g = testScores[table][key].data.games.find(
+                (g) => String(g.id) === String(__shq.state.scoreGame),
+              );
+              return g && [g.home, g.away].every((code) => drawn('board').includes(code));
+            },
+            [table, key],
+          ),
+          'Game detail did not match the selected teams',
+        );
+      }
+    }
+    return entry.count;
+  }
+  async function modelStatus(kind) {
+    await wait(() => ['ready', 'empty', 'error'].includes(__shq.state.modelStatus));
+    const status = await page.evaluate(() => __shq.state.modelStatus);
+    await controls('sportsdesk', 'model-hub', 'model-refresh');
+    if (status === 'error') {
+      await label('sportsdesk', 'unavailable');
+      fallback('models');
+    } else if (kind === 'results') {
+      assert.equal(status, 'ready', 'Published model results');
+      if (await page.evaluate(() => drawn('sportsdesk').includes('Feed unavailable'))) fallback('models');
+      const college = await page.evaluate(() => ['cfb', 'cbb'].includes(__shq.state.sportsKey));
+      const records = await page.evaluate(() => ids('sportsdesk').some((id) => id.startsWith('model-record-')));
+      if (college) {
+        await label('sportsdesk', 'Full model');
+        await label('sportsdesk', ' W ');
+        assert(!records, 'College results must not expose unfiltered individual games');
+      } else assert(records, 'Missing graded results');
+    } else if (status === 'empty') await label('sportsdesk', 'No saved forecast');
+    else if (kind === 'forecast')
+      assert(
+        await page.evaluate(() => ids('sportsdesk').some((id) => id.startsWith('model-market-'))),
+        'Missing forecast markets',
+      );
+    return status;
+  }
+  async function sports(mode) {
+    phase = 'Sports Today';
+    await page.evaluate(async () => {
+      // Observe the same module instance as the app, including its deployed revision.
+      const src = performance
+        .getEntriesByType('resource')
+        .find((e) => new URL(e.name).pathname.endsWith('/src/scorefeed.js'));
+      if (!src) throw Error('App did not load scorefeed.js');
+      window.testScores = (await import(src.name)).scorefeed;
+    });
+    assert(await page.evaluate(() => __shq.state.sportsToday), 'Sports should start on Today');
+    await controls('board', ...Object.keys(leagues).map((k) => 'today-' + k));
+    await wait(
+      (keys) => keys.every((k) => ['ok', 'error'].includes(testScores.today[k]?.state)),
+      Object.keys(leagues),
+    );
+    await frames(1);
+    for (const key of ['cfb', 'cbb']) await ranked('today', key);
+    const today = await page.evaluate(() =>
+      Object.values(testScores.today).reduce((sum, e) => sum + (e.data?.games.length || 0), 0),
+    );
+    if (today) {
+      await tap('board', 'today-game-0');
+      assert(
+        await page.evaluate(
+          () =>
+            !__shq.state.sportsToday &&
+            testScores.today[__shq.state.sportsKey].data.games.some((g) => g.id === __shq.state.scoreGame),
+        ),
+        'Today must open a current matchup',
+      );
+      await tap('league', 'all-today');
+    } else {
+      await controls('board', 'today-retry');
+      await label('board', 'No .*games|Scores unavailable');
+    }
+    console.log('Today matchups', today);
+    // Repeat the main paths with hand input. The seated controller pass
+    // already covers each league, favorite, standings table and club tab.
+    if (mode === 'ar') {
+      await tap('board', 'today-nba');
+      await scores('boards', 'nba', 'nba-board');
+      await tap('sportsdesk', 'model-results');
+      await modelStatus('results');
+      await tap('league', 'open-archive');
+      await controls('game', 'toggle-rates');
+      await tap('sportsdesk', 'archive-live');
+      assert(await page.evaluate(() => __shq.state.sportsToday), 'Return to Today with hand input');
+      return;
+    }
+    await tap('game', 'club-fantasy');
+    for (const [tab, source] of [
+      ['published', 'club'],
+      ['archive', 'history'],
+    ]) {
+      await tap('game', 'club-' + tab);
+      await wait(
+        () =>
+          ids('game').includes('club-retry') ||
+          ids('game').includes('club-team-0') ||
+          drawn('game').some((t) => /No regular-season results/i.test(t)),
+      );
+      await controls('game', 'open-matchup', 'open-history', 'open-caddie', 'open-sports');
+      if (await page.evaluate(() => ids('game').includes('club-retry'))) {
+        await label('game', 'Standings unavailable');
+        fallback(source);
+      } else if (await page.evaluate(() => ids('game').includes('club-team-0'))) {
+        await tap('game', 'club-team-0');
+        await tap('game', 'club-back');
+      }
+    }
+    await tap('game', 'club-survivor');
+    await controls('game', 'open-survivor');
+    await tap('game', 'club-pickem');
+    await controls('game', 'read-picks', 'open-pickem');
+    await tap('game', 'club-fantasy');
+    for (const [key, name] of Object.entries(leagues)) {
+      if (key === 'nfl') await tap('board', 'today-nfl');
+      else await tap('league', 'sport-' + key);
+      assert(
+        await page.evaluate((key) => __shq.state.sportsKey === key && !__shq.state.sportsToday, key),
+        'Switch to ' + key,
+      );
+      const games = await scores('boards', key, name + '-board');
+      let forecast = 'no game';
+      if (Number(games) > 0) {
+        await tap('sportsdesk', 'model-forecast');
+        forecast = await modelStatus('forecast');
+      }
+      await tap('sportsdesk', 'model-results');
+      const results = await modelStatus('results');
+      if (key === 'nfl') {
+        if (results === 'ready') {
+          const record = await page.evaluate(() => ids('sportsdesk').find((id) => id.startsWith('model-record-')));
+          await tap('sportsdesk', record);
+          await tap('sportsdesk', 'model-overview');
+        }
+        await tap('sportsdesk', 'model-research');
+        await modelStatus('research');
+      }
+      await tap('league', 'tab-standings');
+      const standings = await scores('standings', key, name + '-stand');
+      console.log(key, JSON.stringify({ games, standings, forecast, results }));
+      // Team IDs depend on the day's standings. Live runs also check the
+      // first team's full schedule against ESPN's per-game ranks.
+      if (!feeds && ['cfb', 'cbb'].includes(key) && Number(standings) > 0) {
+        const row = await page.evaluate(() => ids('league').find((id) => /^standing-\d/.test(id)));
+        const id = row.slice('standing-'.length);
+        await tap('league', row);
+        console.log(key, 'ranked schedule', await scores('teams', key + ':' + id, name + '-team-' + id));
+        await tap('league', 'day-today');
+      }
+    }
+    await tap('league', 'tab-games');
+    await tap('league', 'day-prev');
+    assert(await page.evaluate(() => !!__shq.state.sportsDate), 'Previous date');
+    await scores('boards', 'cbb', leagues.cbb + '-board');
+    await tap('league', 'day-today');
+    assert.equal(await page.evaluate(() => __shq.state.sportsDate), null, 'Return to current date');
+    for (const [key, team] of [
+      ['nfl', 'PHI'],
+      ['mlb', 'BOS'],
+    ]) {
+      await tap('league', 'favorite-' + team);
+      assert.equal(await page.evaluate(() => __shq.state.sportsTeam), team);
+      console.log(team, 'schedule', await scores('teams', key + ':' + team, team.toLowerCase() + 'sched'));
+    }
+    await tap('league', 'open-archive');
+    assert(await page.evaluate(() => __shq.state.sportsArchive), 'Open NFL archive');
+    await archive();
+    await tap('sportsdesk', 'archive-live');
+    assert(await page.evaluate(() => !__shq.state.sportsArchive && __shq.state.sportsToday), 'Return to Today');
+    await controls('league', 'sport-nba', 'open-archive');
+  }
+
   async function ops() {
     // Choose an area with actual tasks, independent of today's pass/fail mix.
     const area = await page.evaluate(() => __shq.live.ops.data.areas.slice(0, 6).findIndex((a) => a.tasks.length));
@@ -391,15 +790,20 @@ try {
   await load();
   for (const mode of ['vr', 'ar']) {
     await enter(mode);
-    for (const room of ['study', 'sports', 'ops', 'invest']) {
+    for (const room of sportsOnly ? ['sports'] : ['study', 'sports', 'ops', 'invest']) {
       await tap('dock', 'zone-' + room);
       await wait((id) => __shq.state.dock === id, room);
       await visiblePanels(panels[room]);
       await measure(mode, room);
       await sightlines(mode, room);
       await focus(mode, room);
-      await exercise[room]();
+      await exercise[room](mode);
       console.log('PASS', mode, room, 'focus and controls');
+    }
+    if (sportsOnly) {
+      await tap('dock', 'exit');
+      console.log('PASS', mode, 'Sports navigation and exit');
+      continue;
     }
     const before = await pose();
     await aim('agentic', '__grab');
@@ -425,21 +829,31 @@ try {
     );
   }
   // A fresh page must restore each mode independently. Re-enter both using normal buttons.
-  phase = 'reload';
-  const graded = await page.evaluate(() => __shq.state.study.got.size);
-  await load();
-  assert.equal(await page.evaluate(() => __shq.state.study.got.size), graded, 'Study grades must survive reload');
-  for (const mode of ['vr', 'ar']) {
-    await enter(mode);
-    assert(distance(await pose(), saved[mode]) < 0.005, mode + ' did not restore panel position');
-    await tap('dock', 'exit');
-    console.log('PASS', mode, 're-entry and layout restoration after reload');
+  if (!sportsOnly) {
+    phase = 'reload';
+    const graded = await page.evaluate(() => __shq.state.study.got.size);
+    await load();
+    assert.equal(
+      await page.evaluate(() => __shq.state.study.got.size),
+      graded,
+      'Study grades must survive reload',
+    );
+    for (const mode of ['vr', 'ar']) {
+      await enter(mode);
+      assert(distance(await pose(), saved[mode]) < 0.005, mode + ' did not restore panel position');
+      await tap('dock', 'exit');
+      console.log('PASS', mode, 're-entry and layout restoration after reload');
+    }
   }
   const keys = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('shq.')));
   assert(
     keys.length && keys.every((k) => k.startsWith('shq.lab.') === isLab),
     'Local storage leaked across builds',
   );
+  if (outages.size)
+    console.log(feeds ? 'Simulated outages' : 'DEGRADED optional providers', Object.fromEntries(outages));
+  for (const key of outages.keys())
+    assert(verifiedFallback.has(key), 'Outage without a verified fallback: ' + key);
   assert(!faults.size, 'Browser errors or overlapping panels');
   console.log(
     'PASS Quest 3 emulation, centered panel sightlines and storage isolation. Physical headset checks still required.',

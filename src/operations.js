@@ -1,7 +1,7 @@
 // Three connected surfaces: decisions, automation evidence and room/app navigation.
-import { C, text, roundRect } from './panel.js?v=66a2563';
-import { APPS, CARDS } from './content.js?v=66a2563';
-import { live, stamp, isStale, loadLive } from './live.js?v=66a2563';
+import { C, text, roundRect } from './panel.js?v=e8d327f';
+import { APPS, CARDS } from './content.js?v=e8d327f';
+import { live, stamp, isStale, loadLive } from './live.js?v=e8d327f';
 
 const pad = 44,
   ice = '#87d8ff',
@@ -487,7 +487,6 @@ export function makeOperations({ state, act }) {
       445,
     );
     const paper = live.paper,
-      nfl = live.nfl,
       remaining = CARDS.length - (state.study?.got?.size || 0);
     const rows = [
       [
@@ -499,17 +498,7 @@ export function makeOperations({ state, act }) {
         'paper',
         C.need,
       ],
-      [
-        'sports',
-        'Sports',
-        nfl.state === 'ok'
-          ? nfl.data.week
-            ? 'NFL week ' + nfl.data.week + ' · ' + nfl.data.games.length + ' games'
-            : 'No games reported'
-          : 'Scores ' + (nfl.state === 'loading' ? 'loading' : 'unavailable'),
-        'nfl',
-        ice,
-      ],
+      ['sports', 'Sports', 'Five leagues · Fantasy · Pools', null, ice],
       ['study', 'Study', remaining + ' cards remaining', null, violet],
     ];
     rows.forEach(([zone, name, summary, key, color], i) => {
