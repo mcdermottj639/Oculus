@@ -5,9 +5,11 @@ import { Panel, C } from './panel.js';
 import { appById } from './content.js';
 import { restoreStudy, serializeStudy } from './study.js';
 import { live, onLive, loadLive, isStale, stamp } from './live.js';
+import { onScores, scorefeed, todayET } from './scorefeed.js';
+import { sports, todaysGames } from './slate.js';
 import { makeViews } from './views.js';
 import { buildRooms, SPOTS } from './rooms.js';
-const BUILD_BASE = '2.1.0';
+const BUILD_BASE = '2.2.0';
 const buildId = () => BUILD_BASE;
 const prefix = location.pathname.includes('/lab/') || BUILD_BASE.endsWith('-lab') ? 'shq.lab.' : 'shq.';
 const LAYOUT_KEY = prefix + 'layout.v3',
@@ -19,6 +21,11 @@ const legacyLink = params.has('look');
 const validRooms = ['ops', 'invest', 'sports', 'study'];
 const requestedRoom = params.get('room');
 const QUALITY_KEY = prefix + 'quality';
+const SPORT_KEY = prefix + 'league';
+const requestedLeague = params.get('league');
+const favorite = params.get('team')?.toUpperCase();
+const favoriteKey = favorite === 'PHI' ? 'nfl' : favorite === 'BOS' ? 'mlb' : null;
+const linkedKey = favoriteKey || (Object.hasOwn(sports, requestedLeague) ? requestedLeague : null);
 const EYE = 1.2; // the seated eye height the rooms are designed around, in metres
 
 // ---------- storage (best effort: private windows or cleared data must not break the app) ----------
@@ -59,12 +66,33 @@ const state = {
   roundTrip: false,
   focus: null, // id of the screen pulled up close, if any
   sel: null, // selected name: { kind: 'apex' (paper candidate) | 'pos' (paper position) | 'agentic', id }
-  game: null, // selected NFL game id
+  game: null, // selected NFL archive game
+  sportsKey: linkedKey || store.get(SPORT_KEY, 'nfl'),
+  sportsTeam: favoriteKey ? favorite : null,
+  sportsToday: !linkedKey,
+  sportsArchive: false,
   ...restoreStudy(store.get(STUDY_KEY, null)),
 };
 try {
   const resume = JSON.parse(sessionStorage.getItem(prefix + 'return'));
   sessionStorage.removeItem(prefix + 'return');
+  const previous = resume?.sport;
+  if (
+    state.dock === 'sports' &&
+    resume?.dock === 'sports' &&
+    previous &&
+    Object.hasOwn(sports, previous.key) &&
+    (!linkedKey || linkedKey === previous.key) &&
+    (!favoriteKey || favorite === previous.team)
+  ) {
+    state.sportsKey = previous.key;
+    state.sportsArchive = previous.archive === true;
+    state.sportsToday = previous.today === true;
+    state.sportsDate = typeof previous.date === 'string' ? previous.date : null;
+    state.sportsTeam = /^[a-z0-9]{1,12}$/i.test(previous.team || '') ? previous.team : null;
+    state.scoreGame =
+      typeof previous.game === 'string' || typeof previous.game === 'number' ? previous.game : null;
+  }
   if (
     resume?.dock === 'sports' &&
     state.dock === 'sports' &&
@@ -171,6 +199,7 @@ const SCREENS = {
     ['board', 1600, 907],
     ['league', 1000, 1100],
     ['game', 1100, 1028],
+    ['sportsdesk', 1300, 560],
   ],
   study: [
     ['deck', 1100, 1028],
@@ -180,6 +209,7 @@ const SCREENS = {
 
 const act = {
   openApp,
+  openLink,
   setDock,
   redrawZone,
   onPick() {
@@ -212,9 +242,10 @@ const labels = {
   needs: 'Queue',
   health: 'Overview',
   today: 'Today',
-  board: 'Matchup',
-  league: 'Games',
-  game: 'Game',
+  board: 'Wall',
+  league: 'Leagues',
+  game: 'My leagues',
+  sportsdesk: 'Research',
   deck: 'Cards',
   session: 'Timer',
 };
@@ -326,7 +357,7 @@ function defaultSpot(id) {
     return id === 'deck'
       ? { p: [0, EYE + 0.04, -1.32], ry: 0, rx: 0, w: 1.07 }
       : { p: [1.05, EYE, -1], ry: -0.8, rx: 0, w: 0.78 };
-  if (id === 'desk') return { p: [0, EYE - 0.46, -0.8], ry: 0, rx: -0.6, w: 0.8 };
+  if (id === 'desk' || id === 'sportsdesk') return { p: [0, EYE - 0.46, -0.8], ry: 0, rx: -0.6, w: 0.8 };
   const row =
       {
         invest: ['apex', 'hero', 'agentic'],
@@ -351,7 +382,7 @@ function setGoal(p) {
   const d = defaultSpot(p.id),
     saved = layout.t[slot(p.id)];
   if (state.focus === p.id) {
-    const wide = ['board', 'health', 'hero', 'desk'].includes(p.id);
+    const wide = ['board', 'health', 'hero', 'desk', 'sportsdesk'].includes(p.id);
     p.goal.p.set(0, EYE + 0.04, -1.22);
     p.goal.q.identity();
     p.goal.s = (wide ? 1.82 : 1.14) * state.scale;
@@ -392,6 +423,7 @@ function applyZone({ snap = false } = {}) {
     if (!on) p.release();
     p.mesh.visible = on;
   }
+  syncSportsLabels();
   const presenting = !!state.mode;
   interactive = [
     ...(presenting ? [dock.mesh] : []),
@@ -409,6 +441,7 @@ function applyZone({ snap = false } = {}) {
   updateFlat();
   syncMenu();
   if (rooms) {
+    if (state.dock === 'sports') rooms.setSportsTicker(views.sports.ticker());
     rooms.root.visible = space() === 'room';
     rooms.setZone(state.dock);
   }
@@ -419,13 +452,39 @@ function applyZone({ snap = false } = {}) {
   scene.environment = realOn ? rooms.real.env : null;
 }
 
+let archiveLabels = false;
+function syncSportsLabels() {
+  if (archiveLabels === state.sportsArchive) return false;
+  archiveLabels = state.sportsArchive;
+  Object.assign(
+    labels,
+    archiveLabels
+      ? { board: 'NFL', league: 'Weeks', game: 'Offense', sportsdesk: 'Return' }
+      : { board: 'Wall', league: 'Leagues', game: 'My leagues', sportsdesk: 'Research' },
+  );
+  for (const [id] of SCREENS.sports) {
+    const p = panels[id];
+    p.canvas.setAttribute('aria-label', labels[id]);
+    p.article.querySelector('header').firstChild.nodeValue = labels[id];
+  }
+  return true;
+}
+let lastLeague = store.get(SPORT_KEY, 'nfl');
 function redrawZone() {
+  if (state.dock === 'sports') {
+    if (lastLeague !== state.sportsKey) store.set(SPORT_KEY, (lastLeague = state.sportsKey));
+    if (syncSportsLabels()) {
+      dock.redraw();
+      updateFlat();
+    }
+  }
   if (state.dock === 'study') saveStudy();
   for (const [id] of SCREENS[state.dock]) if (panels[id].mesh.visible) panels[id].redraw();
 }
 function setDock(id) {
   if (!validRooms.includes(id)) return;
   for (const ptr of pointers) endDrag(ptr);
+  if (state.dock === 'sports' && id !== 'sports') views.sports.clearPrivate();
   state.dock = id;
   store.set(ROOM_KEY, id);
   // Keep an explicit room link in sync on reload and after an app round trip.
@@ -438,6 +497,7 @@ function setDock(id) {
   state.focus = null;
   if (!state.mode) resetView();
   applyZone({ snap: true });
+  if (id === 'sports') views.sports.refresh();
 }
 function showPanel(id, bringForward = false) {
   if (zoneOf[id] !== state.dock) return;
@@ -650,7 +710,10 @@ function resize() {
     h = canvasHost.clientHeight;
   if (!w || !h) return;
   camera.aspect = w / h;
-  camera.fov = Math.max(74, THREE.MathUtils.radToDeg(2 * Math.atan(0.84 / camera.aspect)));
+  camera.fov = Math.max(
+    state.dock === 'sports' && !state.focus ? 82 : 74,
+    THREE.MathUtils.radToDeg(2 * Math.atan(0.84 / camera.aspect)),
+  );
   camera.updateProjectionMatrix();
   if (renderer.domElement.clientWidth !== w || renderer.domElement.clientHeight !== h) renderer.setSize(w, h);
 }
@@ -778,6 +841,7 @@ async function enterXR(mode) {
   }
 }
 function onSessionEnd() {
+  views.sports.clearPrivate();
   for (const ptr of pointers) endDrag(ptr);
   finishRecord();
   session = null;
@@ -808,7 +872,27 @@ function switchMode() {
   exitXR();
 }
 function openApp(id) {
-  state.pendingApp = id;
+  const app = appById(id);
+  if (app) openLink(app.name, app.url);
+}
+// Only launch known project pages. The wearer confirms in the browser after leaving XR.
+function openLink(name, href) {
+  let url;
+  try {
+    url = new URL(href);
+  } catch {
+    return;
+  }
+  if (
+    url.origin !== 'https://mcdermottj639.github.io' ||
+    url.username ||
+    url.password ||
+    !/^\/(Sports-Hub|League-History|family-survivor|Golf|CFP-Study-Lab|Operations-HQ|portfolio-dashboard)\//.test(
+      url.pathname,
+    )
+  )
+    return;
+  state.pendingApp = { name, url: url.href };
   // Resume the public selection even if the browser discards the background tab.
   try {
     sessionStorage.setItem(
@@ -819,6 +903,14 @@ function openApp(id) {
         game: state.game,
         week: state.sportsWeek,
         season: state.sportsSeason,
+        sport: {
+          key: state.sportsKey,
+          team: state.sportsTeam,
+          date: state.sportsDate,
+          game: state.scoreGame,
+          archive: state.sportsArchive,
+          today: state.sportsToday,
+        },
       }),
     );
   } catch {}
@@ -835,10 +927,10 @@ const $ = (id) => document.getElementById(id);
 const descriptions = {
   invest: 'Choose a stock to link the chart wall and research desk.',
   ops: 'Check what needs you, inspect automation results or open an app.',
-  sports: 'Pick a week and matchup, then compare the teams.',
+  sports: 'NFL, NBA, MLB and Top 25 college football and men’s basketball. Open My leagues for fantasy and pools.',
   study: 'Review FP513 cards, revisit misses and time a study session.',
 };
-const sources = { paper: 'Apex paper', agentic: 'Agentic targets', ops: 'Operations', nfl: 'NFL' };
+const sources = { paper: 'Apex paper', agentic: 'Agentic targets', ops: 'Operations', nfl: 'NFL archive' };
 for (const [id, name] of ZONES) {
   const button = document.createElement('button');
   button.type = 'button';
@@ -860,8 +952,10 @@ async function refreshSources() {
   refreshLabel = 'Checking…';
   dock.redraw();
   syncMenu();
-  await loadLive();
-  refreshLabel = Object.keys(sources).every((k) => live[k].state === 'ok') ? 'Checked' : 'Check feeds';
+  await Promise.all([loadLive(), views.sports.refresh(true)]);
+  const current = todaysGames(scorefeed.today, todayET());
+  const boardsOK = state.dock !== 'sports' || (current.available === 5 && !current.groups.some((x) => x.stale));
+  refreshLabel = Object.keys(sources).every((k) => live[k].state === 'ok') && boardsOK ? 'Checked' : 'Check feeds';
   dock.redraw();
   syncMenu();
   refreshReset = setTimeout(() => {
@@ -896,6 +990,18 @@ function syncMenu() {
     el.append(val);
     return el;
   });
+  if (state.dock === 'sports') {
+    const slate = todaysGames(scorefeed.today, todayET());
+    for (const group of slate.groups) {
+      const el = document.createElement('div'),
+        val = document.createElement('strong');
+      el.textContent = 'ESPN · ' + group.name;
+      val.textContent = group.status + (group.unverified ? ' · Missing ranks for ' + group.unverified : '');
+      if (!group.usable || group.stale || group.unverified) val.className = 'warning';
+      el.append(val);
+      rows.push(el);
+    }
+  }
   $('source-list').replaceChildren(...rows);
 }
 function showError(msg) {
@@ -906,7 +1012,7 @@ function showError(msg) {
 function showLanding() {
   ui.scrollTop = 0;
   $('error').hidden = true;
-  const app = state.pendingApp ? appById(state.pendingApp) : null;
+  const app = state.pendingApp;
   $('app-card').hidden = !app;
   if (app) {
     $('app-name').textContent = app.name;
@@ -1099,10 +1205,25 @@ function onLiveNow() {
   syncMenu();
   const t = views.tickerText();
   if (rooms) rooms.setTicker(t || 'PAPER SCAN UNAVAILABLE');
+  if (rooms && state.dock === 'sports') rooms.setSportsTicker(views.sports.ticker());
 }
 // Coalesce near-simultaneous feed completions. Avoid repainting large wall
 // textures when an unrelated room receives data.
-let feedsDirty = false;
+let feedsDirty = false,
+  sportsDirty = false;
+onScores(() => {
+  sportsDirty = true;
+});
+function refreshSports() {
+  if (state.dock !== 'sports' || (!session && document.hidden)) return;
+  views.sports.refresh();
+}
+setInterval(refreshSports, 60000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refreshSports();
+});
+window.addEventListener('pageshow', refreshSports);
+
 const seen = {};
 onLive(() => {
   feedsDirty = true;
@@ -1131,6 +1252,13 @@ renderer.setAnimationLoop((t) => {
   // Keep the full headset cadence. A static preview needs much less GPU work.
   if (!renderer.xr.isPresenting && !look && !mouse.drag && t >= lastT && t - lastT < (preview ? 32 : 80)) return;
   if (feedsDirty) flushFeeds();
+  if (sportsDirty) {
+    sportsDirty = false;
+    if (state.dock === 'sports') {
+      redrawZone();
+      onLiveNow();
+    }
+  }
   const dt = Math.min(0.1, (t - lastT) / 1000) || 0;
   lastT = t;
   if (renderer.xr.isPresenting) {
@@ -1181,6 +1309,7 @@ $('build').textContent = 'Build ' + buildId();
 renderLog();
 showLanding();
 checkSupport();
+refreshSports();
 buildRooms(renderer)
   .then((r) => {
     rooms = r;

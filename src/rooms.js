@@ -20,6 +20,7 @@ export const SPOTS = {
     league: arc(-0.97, 2.65, 1.76, 1.65),
     board: { ...arc(0, 3.34, 2.05, 3.34 * 1.22), curve: 1.22 },
     game: arc(0.97, 2.65, 1.76, 1.65),
+    sportsdesk: { p: [0, 0.865, -1.08], ry: 0, rx: -0.77, w: 0.92 },
   },
   study: {
     deck: arc(0, 1.95, 1.33, 1.52),
@@ -42,6 +43,85 @@ function tex(w, h, draw, repeat) {
   }
   return t;
 }
+function applyTexture(mesh, texture) {
+  mesh.material.map?.dispose();
+  mesh.material.map = texture;
+  mesh.material.color.set('#ffffff');
+  mesh.material.needsUpdate = true;
+}
+
+// Pin the source and date, and move the scores using texture offsets. For a
+// long slate, replenish a 4096-pixel window only when it runs out of runway.
+// This preserves legible type and bounds texture memory independent of length.
+function scoreStrip({ label, strip, aspect }, accent, fallbackLabel, fallbackText) {
+  const height = 112,
+    labelWidth = Math.round(MEDIA.labelFraction * aspect * height);
+  const visible = Math.round(aspect * height - labelWidth);
+  const font = '600 72px "Space Grotesk","Segoe UI",sans-serif';
+  const measure = document.createElement('canvas').getContext('2d');
+  let previousSource,
+    previousText,
+    scroll = false,
+    texture,
+    offset,
+    start,
+    line,
+    cycle;
+  function paint(c, w, h) {
+    c.fillStyle = '#101723';
+    c.fillRect(0, 0, w, h);
+    c.font = font;
+    c.fillStyle = '#f1ede5';
+    c.textBaseline = 'middle';
+    for (let x = -start; x < w; x += cycle) c.fillText(line, x + 28, h / 2 + 3);
+  }
+  function update(value) {
+    const source = String(value?.label || fallbackLabel);
+    const text = String(value?.text || (typeof value === 'string' && value) || fallbackText);
+    if (source !== previousSource) {
+      previousSource = source;
+      applyTexture(
+        label,
+        tex(labelWidth, height, (c, w, h) => {
+          c.fillStyle = '#202736';
+          c.fillRect(0, 0, w, h);
+          c.fillStyle = accent;
+          c.textBaseline = 'middle';
+          c.textAlign = 'center';
+          c.font = '600 59px "Space Grotesk","Segoe UI",sans-serif';
+          c.fillText(source, w / 2, h / 2 + 3, w - 48);
+        }),
+      );
+    }
+    if (text === previousText) return;
+    previousText = text;
+    // Frequent score updates must not restart a long slate before later games appear.
+    const progress = scroll ? start + offset : 0;
+    measure.font = font;
+    scroll = measure.measureText(text).width > visible - 56;
+    line = scroll ? text + '      •      ' : text;
+    cycle = scroll ? Math.max(1, measure.measureText(line).width) : visible;
+    start = scroll ? progress % cycle : 0;
+    offset = 0;
+    const width = scroll ? 4096 : visible;
+    texture = tex(width, height, paint, [visible / width, 1]);
+    applyTexture(strip, texture);
+  }
+  function advance(dt) {
+    if (!scroll) return;
+    const c = texture.image;
+    offset += 126 * dt;
+    if (offset + visible >= c.width - 2) {
+      start = (start + offset) % cycle;
+      offset = 0;
+      paint(c.getContext('2d'), c.width, c.height);
+      texture.needsUpdate = true;
+    }
+    texture.offset.x = offset / c.width;
+  }
+  return { update, advance };
+}
+
 export async function buildRooms(renderer) {
   const real = await buildPenthouse(renderer).catch((e) => {
     console.warn('Skyline failed. Panels remain available.', e);
@@ -49,64 +129,14 @@ export async function buildRooms(renderer) {
   });
   const root = real?.group ?? new THREE.Group();
 
-  // The source and age stay pinned while only the quote strip moves.
-  // Fit a complete price cycle into one texture so no names are cropped.
-  let current = null,
-    tickTex = null,
-    lastTicker = null,
-    speed = 0;
-  function applyTexture(mesh, texture) {
-    mesh.material.map?.dispose();
-    mesh.material.map = texture;
-    mesh.material.color.set('#ffffff');
-    mesh.material.needsUpdate = true;
-  }
-  function setTicker(value) {
-    if (!real) return;
-    const source = value?.label || 'APEX PAPER SCAN';
-    const text = value?.text || (typeof value === 'string' && value) || 'Market data unavailable';
-    const key = JSON.stringify([source, text]);
-    if (key === lastTicker) return;
-    lastTicker = key;
-    const aspect = (MEDIA.R * MEDIA.span) / MEDIA.tickerHeight;
-    const height = 112;
-    const labelWidth = Math.round(MEDIA.labelFraction * aspect * height);
-    applyTexture(
-      real.tickerLabel,
-      tex(labelWidth, height, (c, w, h) => {
-        c.fillStyle = '#202736';
-        c.fillRect(0, 0, w, h);
-        c.fillStyle = '#ffcb8d';
-        c.textBaseline = 'middle';
-        c.textAlign = 'center';
-        c.font = '600 59px "Space Grotesk","Segoe UI",sans-serif';
-        c.fillText(source, w / 2, h / 2 + 3, w - 48);
-      }),
-    );
-    const font = '600 72px "Space Grotesk","Segoe UI",sans-serif';
-    const ctx = document.createElement('canvas').getContext('2d');
-    ctx.font = font;
-    const visible = aspect * height - labelWidth;
-    const scroll = !!value?.text && ctx.measureText(text).width > visible - 72;
-    const line = scroll ? text + '      •      ' : text;
-    const width = scroll ? ctx.measureText(line).width : visible;
-    tickTex = tex(
-      Math.min(4096, Math.ceil(width)),
-      height,
-      (c, w, h) => {
-        c.fillStyle = '#101723';
-        c.fillRect(0, 0, w, h);
-        c.scale(w / width, 1);
-        c.font = font;
-        c.fillStyle = '#f1ede5';
-        c.textBaseline = 'middle';
-        c.fillText(line, 36, h / 2 + 3, width - 72);
-      },
-      [visible / width, 1],
-    );
-    speed = scroll ? 126 / width : 0;
-    applyTexture(real.ticker, tickTex);
-  }
+  let current = null;
+  const tickers = real && {
+    invest: scoreStrip(real.tickers.invest, '#ffcb8d', 'APEX PAPER SCAN', 'Market data unavailable'),
+    sports: scoreStrip(real.tickers.sports, '#92e2c6', 'SPORTS · DATE UNKNOWN', 'Scores unavailable'),
+  };
+  const setTicker = (value) => tickers?.invest.update(value);
+  const setSportsTicker = (value) => tickers?.sports.update(value);
+  setSportsTicker();
 
   function setZone(id) {
     if (id === current || !Object.hasOwn(SPOTS, id)) return;
@@ -116,15 +146,14 @@ export async function buildRooms(renderer) {
   setZone('invest');
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   function tick(dt) {
-    if (tickTex && root.visible && current === 'invest' && !reducedMotion) {
-      tickTex.offset.x = (tickTex.offset.x + dt * speed) % 1;
-    }
+    if (root.visible && !reducedMotion) tickers?.[current]?.advance(dt);
   }
   return {
     root,
     setZone,
     tick,
     setTicker,
+    setSportsTicker,
     setEyeHeight: (m) => real?.setEyeHeight(m),
     get furniture() {
       return real?.furniture ?? 0;
