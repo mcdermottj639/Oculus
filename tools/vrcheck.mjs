@@ -335,13 +335,24 @@ try {
       await tap('league', 'prev-week');
       assert.notEqual(await page.evaluate(() => __shq.state.sportsWeek), week, 'Previous week');
     }
-    const previous = await page.evaluate(() => __shq.state.game);
-    const choice = await page.evaluate(
-      () =>
-        __shq.panels.league.regions.find((r) => r.id.startsWith('game-') && r.id !== 'game-' + __shq.state.game)
-          ?.id,
-    );
-    assert(choice, 'Need at least two matchups to verify Sports selection');
+    // The newest game can be alone on the final page of a 13-game week.
+    // Traverse visible controls exactly as a wearer would. A single-game
+    // playoff week may require going back another week as well.
+    let previous, choice;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const list = await page.evaluate(() => ({
+        game: __shq.state.game,
+        ids: __shq.panels.league.regions.map((r) => r.id),
+      }));
+      previous = list.game;
+      choice = list.ids.find((id) => id.startsWith('game-') && id !== 'game-' + previous);
+      if (choice) break;
+      const step = ['league-prev', 'league-next', 'prev-week', 'next-week'].find((id) => list.ids.includes(id));
+      if (!step) break;
+      console.log('Sports selection via', step);
+      await tap('league', step);
+    }
+    assert(choice, 'No alternative Sports matchup reachable');
     await tap('league', choice);
     const selected = await page.evaluate(() => __shq.state.game);
     assert.notEqual(selected, previous, 'Select another matchup');
