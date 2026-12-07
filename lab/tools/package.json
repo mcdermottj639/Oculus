@@ -1,0 +1,9 @@
+{
+  "name": "spatial-hq-checks",
+  "private": true,
+  "scripts": { "test": "node vrcheck.mjs" },
+  "devDependencies": {
+    "iwer": "2.9.2",
+    "playwright": "1.62.1"
+  }
+}
