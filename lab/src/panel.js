@@ -46,7 +46,9 @@ export class Panel {
     // Draw in logical pixels (lw × lh) but back the canvas at SS× that, so text stays sharp up close and in the headset.
     this.lw = px;
     this.lh = Math.round((px * h) / w);
-    this.ss = Math.min(PANEL_SS, 4096 / Math.max(this.lw, this.lh));
+    // Only the timer refreshes every second. Its large numerals stay legible at
+    // 1.5x while the recurring texture upload drops from 3.06 to 1.72 megapixels.
+    this.ss = Math.min(id === 'session' ? 1.5 : PANEL_SS, 4096 / Math.max(this.lw, this.lh));
     this.canvas = document.createElement('canvas');
     // Allocate large backing stores only when this room is in use. Keeping
     // a CPU copy also lets the phone reader survive a WebGL context reset.

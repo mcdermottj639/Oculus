@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
 const BASE = './assets/real/';
 const W = 9,
   ZF = -4.2,
@@ -100,26 +102,25 @@ function falloff() {
   return new THREE.CanvasTexture(c);
 }
 function lighting() {
-  const map = falloff();
-  return (g, x, y, z, w, d, color, opacity, rx = -Math.PI / 2, ry = 0) =>
-    mount(
-      g,
-      new THREE.PlaneGeometry(w, d),
-      new THREE.MeshBasicMaterial({
-        map,
-        color,
-        opacity,
-        transparent: true,
-        depthWrite: false,
-        toneMapped: false,
-        blending: color === 0 ? THREE.NormalBlending : THREE.AdditiveBlending,
-      }),
-      x,
-      y,
-      z,
-      rx,
-      ry,
-    );
+  const map = falloff(),
+    materials = new Map();
+  return (g, x, y, z, w, d, color, opacity, rx = -Math.PI / 2, ry = 0) => {
+    const id = color + '/' + opacity;
+    if (!materials.has(id))
+      materials.set(
+        id,
+        new THREE.MeshBasicMaterial({
+          map,
+          color,
+          opacity,
+          transparent: true,
+          depthWrite: false,
+          toneMapped: false,
+          blending: color === 0 ? THREE.NormalBlending : THREE.AdditiveBlending,
+        }),
+      );
+    return mount(g, new THREE.PlaneGeometry(w, d), materials.get(id), x, y, z, rx, ry);
+  };
 }
 
 // The rail follows the same arc as the wall, so both ends stay in view.
@@ -193,7 +194,31 @@ async function panorama(g, renderer) {
   }
 }
 
-export async function buildRealInvest(renderer) {
+// Merge repeated architectural strips per wall. Keep separate walls for culling.
+// Only call on static geometry owned by this group, never shared furniture.
+function batchStatic(group) {
+  const batches = new Map();
+  for (const m of group.children) {
+    if (!m.isMesh) continue;
+    if (!batches.has(m.material)) batches.set(m.material, []);
+    batches.get(m.material).push(m);
+  }
+  for (const [material, meshes] of batches) {
+    if (meshes.length < 2) continue;
+    const geometries = meshes.map((m) => {
+      m.updateMatrix();
+      return m.geometry.applyMatrix4(m.matrix);
+    });
+    const combined = mergeGeometries(geometries, false);
+    for (const m of meshes) {
+      group.remove(m);
+      m.geometry.dispose();
+    }
+    group.add(new THREE.Mesh(combined, material));
+  }
+}
+
+export async function buildPenthouse(renderer) {
   const g = new THREE.Group(),
     pool = lighting();
   const sky = panorama(g, renderer);
@@ -232,6 +257,7 @@ export async function buildRealInvest(renderer) {
     slab(side, wood, width, 0.21, 0.26, 0, H - 0.105, 0);
     slab(side, lamp, width, 0.018, 0.015, 0, H - 0.205, 0.136);
     pool(side, 0, 0.003, 0.12, width * 1.35, 0.64, 0, 0.65);
+    batchStatic(side);
   }
   windows(W, 0, ZF, 0);
   windows(D, -W / 2, zc, Math.PI / 2);
@@ -252,14 +278,24 @@ export async function buildRealInvest(renderer) {
       pool(side, u, H - 1.18, 0.006, width * 0.32, 2.33, '#ffd199', 0.23, 0);
       pool(side, u, H - 2.13, 0.007, width * 0.34, 3.9, '#ffb16b', 0.09, 0);
     }
+    batchStatic(side);
   }
   wall(D, W / 2, zc, -Math.PI / 2);
   wall(W, 0, ZB, Math.PI);
 
   // Raise the desk and ticker with the working height. The shell, floor, and
   // seating stay fixed to local-floor when a standing user recenters.
-  const lift = new THREE.Group();
-  g.add(lift);
+  const areas = {};
+  for (const id of ['invest', 'ops', 'sports', 'study']) {
+    const base = new THREE.Group(),
+      lift = new THREE.Group();
+    base.name = id;
+    base.visible = false;
+    base.add(lift);
+    g.add(base);
+    areas[id] = { base, lift };
+  }
+  const { lift, base: invest } = areas.invest;
   const tickerY = MEDIA.y + (MEDIA.span * R * 740) / 2200 / 2 + 0.147;
   rail(lift, dark, R + 0.012, 0.224, tickerY, MEDIA.span + 0.014);
   rail(lift, lamp, R + 0.004, 0.005, tickerY + 0.11);
@@ -270,26 +306,26 @@ export async function buildRealInvest(renderer) {
   ticker.rotation.y = -labelSpan / 2;
   const legs = [];
   for (const x of [-1.04, 1.04]) {
-    legs.push(slab(g, wood, 0.18, 1, 0.84, x, 0, deskZ));
-    pool(g, x, 0.004, deskZ, 0.72, 1.55, 0, 0.92);
+    legs.push([slab(invest, wood, 0.18, 1, 0.84, x, 0, deskZ), 0.69]);
+    pool(invest, x, 0.004, deskZ, 0.72, 1.55, 0, 0.92);
   }
   slab(lift, wood, 2.34, 0.064, 1.01, 0, 0.7, deskZ);
   slab(lift, brass, 2.36, 0.009, 1.03, 0, 0.726, deskZ);
   slab(lift, marble, 2.38, 0.033, 1.04, 0, 0.744, deskZ);
   slab(lift, surface('Leather037', 1.3, '#493a32', 0.96, 0.28), 1.13, 0.005, 0.58, 0, 0.763, deskZ + 0.05);
   pool(lift, 0, 0.766, deskZ + 0.05, 1.12, 0.57, '#76b6ef', 0.095);
-  pool(g, 0, 0.003, deskZ, 3.5, 2.3, 0, 0.6);
+  pool(invest, 0, 0.003, deskZ, 3.5, 2.3, 0, 0.6);
   pool(lift, -0.88, 0.762, deskZ - 0.16, 0.64, 0.65, '#ffbf76', 0.16);
   function setEyeHeight(m) {
-    lift.position.y = THREE.MathUtils.clamp(m, 0.8, 2.2) - 1.2;
-    for (const leg of legs) {
-      leg.scale.y = 0.69 + lift.position.y;
+    const offset = THREE.MathUtils.clamp(m, 0.8, 2.2) - 1.2;
+    for (const room of Object.values(areas)) room.lift.position.y = offset;
+    for (const [leg, height] of legs) {
+      leg.scale.y = height + offset;
       leg.position.y = leg.scale.y / 2;
     }
   }
-  setEyeHeight(1.2);
-
-  g.add(new THREE.HemisphereLight('#ceddff', '#50392b', 1.05));
+  const fill = new THREE.HemisphereLight('#ceddff', '#50392b', 1.05);
+  g.add(fill);
   const key = new THREE.DirectionalLight('#a9c6ff', 0.66);
   key.position.set(-5, 4, -5);
   g.add(key);
@@ -311,6 +347,7 @@ export async function buildRealInvest(renderer) {
   // The desk and floor are usable while optional models stream in. Dependent
   // objects (such as a vase on a table) only appear after their support exists.
   const models = new Map();
+  let furniture = 0;
   async function place(group, name, x, y, z, ry = 0, scale = 1) {
     if (!models.has(name))
       models.set(
@@ -333,6 +370,7 @@ export async function buildRealInvest(renderer) {
       sz = bb.getSize(new THREE.Vector3());
     m.position.set(x - c.x, y - bb.min.y, z - c.z);
     group.add(m);
+    furniture++;
     pool(group, x, y + 0.001, z, sz.x * 1.4, sz.z * 1.4, 0, 0.88);
     return y + sz.y;
   }
@@ -348,6 +386,90 @@ export async function buildRealInvest(renderer) {
   place(g, 'modern_coffee_table_01', 2.4, 0.006, 2.3, Math.PI / 2).then((y) => {
     if (y != null) place(g, 'brass_vase_01', 2.4, y, 2.3, 0, 1.1);
   });
+
+  // Operations gets a broad graphite console. Keep the light below the
+  // display so a thin edge and diffuse reflections define the workspace.
+  const graphite = new THREE.MeshStandardMaterial({ color: '#243242', roughness: 0.42, metalness: 0.35 });
+  const cyan = flat('#7bc8df');
+  const ops = areas.ops.lift;
+  for (const x of [-1.28, 1.28]) {
+    legs.push([slab(areas.ops.base, metal, 0.15, 1, 0.68, x, 0, -1.03), 0.64]);
+    pool(areas.ops.base, x, 0.003, -1.03, 0.8, 1.4, 0, 0.88);
+  }
+  slab(ops, graphite, 2.8, 0.072, 0.78, 0, 0.66, -1.03);
+  slab(ops, cyan, 2.78, 0.006, 0.781, 0, 0.687, -1.03);
+  slab(ops, marble, 2.84, 0.032, 0.82, 0, 0.711, -1.03);
+  slab(ops, graphite, 1.67, 0.007, 0.56, 0, 0.731, -1.03);
+  pool(ops, 0, 0.737, -1.03, 1.64, 0.54, '#8ed7ff', 0.14);
+  for (const x of [-1.23, 1.23]) place(ops, 'potted_plant_04', x, 0.727, -1.31, 0, 0.64);
+
+  // Sports opens the floor in front of a cinema-sized curved scoreboard.
+  // The low table stays on the floor when standing, clear of the side panels.
+  const sports = areas.sports.base;
+  const felt = surface('Fabric028', 1.2, '#416453', 1);
+  const runner = plane(3.2, 2.1, felt);
+  runner.position.set(0, 0.006, -1.61);
+  runner.rotation.x = -Math.PI / 2;
+  sports.add(runner);
+  slab(sports, wood, 1.85, 0.06, 0.76, 0, 0.38, -1.52);
+  slab(sports, brass, 1.83, 0.009, 0.75, 0, 0.349, -1.52);
+  for (const x of [-0.65, 0.65]) slab(sports, metal, 0.095, 0.35, 0.61, x, 0.175, -1.52);
+  pool(sports, 0, 0.01, -1.52, 2.54, 1.22, 0, 0.88);
+  pool(sports, 0, 0.012, -2.1, 2.5, 0.7, '#79ffc9', 0.15);
+  for (const x of [-2.13, 2.13]) place(sports, 'modern_arm_chair_01', x, 0, -0.32, Math.PI + Math.sign(x) * 0.6);
+  // A narrow strip under the table echoes the scoreboard.
+  slab(sports, flat('#92dec6'), 1.42, 0.008, 0.012, 0, 0.33, -1.155);
+  batchStatic(sports);
+
+  // Study has a compact walnut writing desk, brass reading light and two
+  // clothbound books. The upright deck is centered beyond its far edge.
+  const study = areas.study.lift;
+  for (const x of [-0.79, 0.79]) {
+    legs.push([slab(areas.study.base, wood, 0.09, 1, 0.54, x, 0, -0.87), 0.67]);
+    pool(areas.study.base, x, 0.004, -0.87, 0.64, 1.23, 0, 0.88);
+  }
+  slab(study, wood, 1.83, 0.06, 0.69, 0, 0.69, -0.87);
+  slab(study, brass, 1.832, 0.004, 0.692, 0, 0.707, -0.87);
+  const hide = surface('Leather037', 1.3, '#644133', 0.97, 0.28);
+  slab(study, hide, 0.86, 0.005, 0.44, 0, 0.723, -0.87);
+  place(study, 'desk_lamp_arm_01', -0.72, 0.72, -1.04, 2.4, 0.46);
+  pool(study, -0.64, 0.722, -0.88, 0.54, 0.58, '#ffc48c', 0.18);
+  for (const [i, color] of ['#2d4c52', '#804c38'].entries()) {
+    const book = new THREE.Group();
+    const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.82 });
+    slab(book, cloth, 0.19, 0.004, 0.25, 0, 0.002, 0);
+    slab(book, cloth, 0.19, 0.004, 0.25, 0, 0.034, 0);
+    slab(book, cloth, 0.006, 0.032, 0.25, -0.092, 0.018, 0);
+    slab(book, new THREE.MeshStandardMaterial({ color: '#d1b994', roughness: 0.86 }), 0.18, 0.028, 0.241, 0, 0.018, 0);
+    batchStatic(book);
+    book.position.set(0.62, 0.721 + i * 0.036, -0.95);
+    book.rotation.y = 0.07 - i * 0.21;
+    study.add(book);
+  }
+  batchStatic(study);
+
+  // Reuse one movable light so switching rooms keeps the shader light count
+  // constant. The panorama, rear lounge, materials and models stay resident.
+  const moods = {
+    invest: ['#ceddff', 1.05, '#a9c6ff', '#ffd6a7', 0.85, -0.91, 1.11, deskZ - 0.2, '#ffdbab'],
+    ops: ['#d6e9ff', 1.18, '#afdaff', '#93d5ff', 1.7, 0, 1.52, -1.04, '#b6e3fa'],
+    sports: ['#a8c5ed', 0.76, '#8bade9', '#93f5cf', 1.2, 0, 0.99, -1.6, '#a5dccb'],
+    study: ['#ffe6c3', 1.04, '#ffdeac', '#ffcd8e', 1.28, -0.62, 1.1, -0.98, '#ffd09e'],
+  };
+  function setWorkspace(id) {
+    for (const [name, room] of Object.entries(areas)) room.base.visible = name === id;
+    const [ambient, intensity, windowLight, accent, power, x, y, z, trim] = moods[id];
+    fill.color.set(ambient);
+    fill.intensity = intensity;
+    key.color.set(windowLight);
+    lamp.color.set(trim);
+    deskLight.color.set(accent);
+    deskLight.intensity = power;
+    deskLight.position.set(x, y, z);
+    (id === 'sports' ? areas[id].base : areas[id].lift).add(deskLight);
+  }
+  setEyeHeight(1.2);
+  setWorkspace('invest');
 
   const env = await sky;
   if (!env && !g.children.some((m) => m.geometry?.type === 'SphereGeometry')) {
@@ -379,13 +501,17 @@ export async function buildRealInvest(renderer) {
       0,
     );
   }
-  g.userData = { sky: null, hemi: ['#000000', '#000000', 0], sun: ['#000000', 0], real: true };
+  g.userData.real = true;
   return {
     group: g,
     env,
     ticker,
     tickerLabel,
     setEyeHeight,
+    setWorkspace,
+    get furniture() {
+      return furniture;
+    },
     exposure: 1.14,
     name: 'Skyline penthouse',
     degraded: !env,

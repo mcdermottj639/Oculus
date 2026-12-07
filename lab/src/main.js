@@ -1,19 +1,24 @@
 // Spatial HQ: four rooms (or mixed reality), each with its own screens showing live data.
 // Plain three.js + WebXR so it runs in Quest Browser, any desktop browser, and future headsets.
 import * as THREE from 'three';
-import { Panel, C } from './panel.js?v=d589df7';
-import { appById, CARDS } from './content.js?v=d589df7';
-import { live, onLive, loadLive } from './live.js?v=d589df7';
-import { makeViews } from './views.js?v=d589df7';
-import { buildRooms, SPOTS } from './rooms.js?v=d589df7';
-const BUILD_BASE = '2.0.0-lab';
+import { Panel, C } from './panel.js?v=6d7312e';
+import { appById } from './content.js?v=6d7312e';
+import { restoreStudy, serializeStudy } from './study.js?v=6d7312e';
+import { live, onLive, loadLive, isStale, stamp } from './live.js?v=6d7312e';
+import { makeViews } from './views.js?v=6d7312e';
+import { buildRooms, SPOTS } from './rooms.js?v=6d7312e';
+const BUILD_BASE = '2.1.0-lab';
 const buildId = () => BUILD_BASE;
 const prefix = location.pathname.includes('/lab/') || BUILD_BASE.endsWith('-lab') ? 'shq.lab.' : 'shq.';
 const LAYOUT_KEY = prefix + 'layout.v3',
   LOG_KEY = prefix + 'testlog.v1';
 const STUDY_KEY = prefix + 'study.v1',
   ROOM_KEY = prefix + 'room';
-const legacyLink = new URLSearchParams(location.search).has('look');
+const params = new URLSearchParams(location.search);
+const legacyLink = params.has('look');
+const validRooms = ['ops', 'invest', 'sports', 'study'];
+const requestedRoom = params.get('room');
+const QUALITY_KEY = prefix + 'quality';
 const EYE = 1.2; // the seated eye height the rooms are designed around, in metres
 
 // ---------- storage (best effort: private windows or cleared data must not break the app) ----------
@@ -44,7 +49,7 @@ const store = {
 
 // ---------- state ----------
 const state = {
-  dock: legacyLink ? 'invest' : store.get(ROOM_KEY, 'invest'),
+  dock: validRooms.includes(requestedRoom) ? requestedRoom : legacyLink ? 'invest' : store.get(ROOM_KEY, 'invest'),
   look: 'a',
   scale: 1,
   tools: false,
@@ -55,13 +60,21 @@ const state = {
   focus: null, // id of the screen pulled up close, if any
   sel: null, // selected name: { kind: 'apex' (paper candidate) | 'pos' (paper position) | 'agentic', id }
   game: null, // selected NFL game id
-  study: { order: CARDS.map((_, i) => i), pos: 0, flipped: false, got: new Set() },
-  timer: { total: 25 * 60, left: 25 * 60, running: false, endAt: 0 },
+  ...restoreStudy(store.get(STUDY_KEY, null)),
 };
-const validRooms = ['ops', 'invest', 'sports', 'study'];
 try {
   const resume = JSON.parse(sessionStorage.getItem(prefix + 'return'));
   sessionStorage.removeItem(prefix + 'return');
+  if (
+    resume?.dock === 'sports' &&
+    state.dock === 'sports' &&
+    Number.isInteger(resume.week) &&
+    Number.isInteger(resume.season)
+  ) {
+    state.game = resume.game;
+    state.sportsWeek = resume.week;
+    state.sportsSeason = resume.season;
+  }
   if (
     !legacyLink &&
     validRooms.includes(resume?.dock) &&
@@ -72,36 +85,21 @@ try {
     state.sel = resume.sel;
 } catch {}
 if (!validRooms.includes(state.dock)) state.dock = 'invest';
+if (validRooms.includes(requestedRoom)) store.set(ROOM_KEY, state.dock);
 let layout = store.get(LAYOUT_KEY, null);
 if (!layout?.t || typeof layout.t !== 'object') layout = { scale: 1, t: {} };
 state.scale = Math.min(1.25, Math.max(0.8, Number(layout.scale) || 1));
 let undo = null;
-const saved = store.get(STUDY_KEY, null);
-const validCard = (n) => Number.isInteger(n) && n >= 0 && n < CARDS.length;
-if (
-  Array.isArray(saved?.order) &&
-  saved.order.length === CARDS.length &&
-  new Set(saved.order).size === CARDS.length &&
-  saved.order.every(validCard) &&
-  Number.isInteger(saved.pos) &&
-  saved.pos >= 0 &&
-  saved.pos <= CARDS.length
-) {
-  state.study = {
-    order: saved.order,
-    pos: saved.pos,
-    flipped: !!saved.flipped,
-    got: new Set(saved.order.slice(0, saved.pos)),
-  };
-  const t = saved.timer;
-  if (Number.isFinite(t?.left) && Number.isFinite(t.endAt)) {
-    const left = Math.max(0, Math.min(1500, t.running ? (t.endAt - Date.now()) / 1000 : t.left));
-    state.timer = { total: 1500, left, running: !!t.running && left > 0, endAt: t.endAt };
-  }
-}
+let refreshLabel = 'Refresh',
+  refreshReset;
+let previousStudy = '';
 function saveStudy() {
-  const { order, pos, flipped } = state.study;
-  store.set(STUDY_KEY, { order, pos, flipped, timer: state.timer });
+  const value = serializeStudy(state);
+  const serialized = JSON.stringify(value);
+  if (serialized !== previousStudy) {
+    store.set(STUDY_KEY, value);
+    previousStudy = serialized;
+  }
 }
 
 // ---------- renderer, scene, camera ----------
@@ -109,7 +107,10 @@ const canvasHost = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 3)); // phones are 3×; capping at 2 blurred the preview
 // Sharpness in the headset: render above the browser's default eye-buffer size, keep foveation light, filter textures at the GPU's best.
-renderer.xr.setFramebufferScaleFactor(1.4);
+const qualityLevels = { native: 1, balanced: 1.15, sharp: 1.4 };
+let quality = store.get(QUALITY_KEY, 'sharp');
+if (!Object.hasOwn(qualityLevels, quality)) quality = 'sharp';
+renderer.xr.setFramebufferScaleFactor(qualityLevels[quality]);
 THREE.Texture.DEFAULT_ANISOTROPY = renderer.capabilities.getMaxAnisotropy();
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.xr.enabled = true;
@@ -149,15 +150,15 @@ let rooms = null; // built after the furniture loads; screens work before that
 
 // ---------- screens ----------
 const ZONES = [
-  ['ops', 'Operations'],
   ['invest', 'Investments'],
+  ['ops', 'Operations'],
   ['sports', 'Sports'],
   ['study', 'Study'],
 ];
 const SCREENS = {
   ops: [
+    ['health', 1600, 907],
     ['needs', 900, 850],
-    ['health', 1100, 1028],
     ['today', 900, 850],
   ],
   invest: [
@@ -168,6 +169,7 @@ const SCREENS = {
   ], // market wall, Apex left, Agentic right, research desk
   sports: [
     ['board', 1600, 907],
+    ['league', 1000, 1100],
     ['game', 1100, 1028],
   ],
   study: [
@@ -185,39 +187,8 @@ const act = {
     else if (!state.mode) resetView();
     reader.scrollTop = 0;
   },
-  answer(gotIt) {
-    const st = state.study,
-      card = st.order[st.pos];
-    if (gotIt) {
-      st.got.add(card);
-      st.pos++;
-    } else {
-      st.order.splice(st.pos, 1);
-      st.order.splice(Math.min(st.pos + 3, st.order.length), 0, card);
-    }
-    st.flipped = false;
-    redrawZone();
-  },
-  restartDeck() {
-    Object.assign(state.study, { order: CARDS.map((_, i) => i), pos: 0, flipped: false, got: new Set() });
-    redrawZone();
-  },
-  toggleTimer() {
-    const t = state.timer;
-    if (t.left <= 0) t.left = t.total;
-    if (t.running) {
-      t.left = Math.max(0, (t.endAt - Date.now()) / 1000);
-      t.running = false;
-    } else {
-      t.endAt = Date.now() + t.left * 1000;
-      t.running = true;
-    }
-    redrawZone();
-  },
-  resetTimer() {
-    Object.assign(state.timer, { left: state.timer.total, running: false });
-    redrawZone();
-  },
+  focusPanel,
+  showPanel,
 };
 const views = makeViews({ state, act });
 
@@ -239,9 +210,10 @@ const labels = {
   agentic: 'Agentic',
   desk: 'Research',
   needs: 'Queue',
-  health: 'Status',
+  health: 'Overview',
   today: 'Today',
-  board: 'Scores',
+  board: 'Matchup',
+  league: 'Games',
   game: 'Game',
   deck: 'Cards',
   session: 'Timer',
@@ -283,6 +255,7 @@ function drawDock(ctx, p) {
     ...SCREENS[state.dock].map(([id]) => ['focus-' + id, labels[id], () => focusPanel(id), state.focus === id]),
   ]);
   row(208, [
+    ['refresh', refreshLabel, refreshSources],
     ['recenter', 'Recenter', recenter],
     [
       'layout',
@@ -338,7 +311,9 @@ const dock = new Panel({
 stage.add(dock.mesh);
 
 const space = () => (state.mode === 'immersive-ar' ? 'mr' : 'room');
-const slot = (id) => space() + ':' + id;
+// The new layouts move Study up from the desk, widen Operations and add a Sports panel.
+// Keep old positions intact but use the new geometry for those rooms on first entry.
+const slot = (id) => space() + ':' + (zoneOf[id] === 'invest' ? '' : 'v21:') + id;
 const _e = new THREE.Euler();
 
 function defaultSpot(id) {
@@ -347,11 +322,21 @@ function defaultSpot(id) {
   if (space() === 'room') return spot;
   // mixed reality: the room's screens side by side in an arc at eye level, spaced so none overlap
   // Investments keeps its room order (Apex · wall · Agentic) with the research desk tilted below the wall
+  if (zone === 'study')
+    return id === 'deck'
+      ? { p: [0, EYE + 0.04, -1.32], ry: 0, rx: 0, w: 1.07 }
+      : { p: [1.05, EYE, -1], ry: -0.8, rx: 0, w: 0.78 };
   if (id === 'desk') return { p: [0, EYE - 0.46, -0.8], ry: 0, rx: -0.6, w: 0.8 };
-  const row = zone === 'invest' ? ['apex', 'hero', 'agentic'] : SCREENS[zone].map((s) => s[0]),
+  const row =
+      {
+        invest: ['apex', 'hero', 'agentic'],
+        ops: ['needs', 'health', 'today'],
+        sports: ['league', 'board', 'game'],
+      }[zone] || SCREENS[zone].map((s) => s[0]),
     R = row.length > 2 ? 1.5 : 1.3,
     GAP = 0.08;
-  const wOf = (k) => (k === 'board' ? 1.3 : k === 'hero' ? 1.5 : Math.min(SPOTS[zone][k].w, 0.8));
+  const wOf = (k) =>
+    ['board', 'health'].includes(k) ? 1.3 : k === 'hero' ? 1.5 : Math.min(SPOTS[zone][k].w, 0.8);
   const angs = [];
   let t = 0;
   row.forEach((k, j) => {
@@ -366,7 +351,7 @@ function setGoal(p) {
   const d = defaultSpot(p.id),
     saved = layout.t[slot(p.id)];
   if (state.focus === p.id) {
-    const wide = p.id === 'board' || p.id === 'hero' || p.id === 'desk';
+    const wide = ['board', 'health', 'hero', 'desk'].includes(p.id);
     p.goal.p.set(0, EYE + 0.04, -1.22);
     p.goal.q.identity();
     p.goal.s = (wide ? 1.82 : 1.14) * state.scale;
@@ -404,7 +389,7 @@ function applyZone({ snap = false } = {}) {
       }
       p.redraw();
     }
-    if (zoneOf[p.id] !== state.dock) p.release();
+    if (!on) p.release();
     p.mesh.visible = on;
   }
   const presenting = !!state.mode;
@@ -422,11 +407,12 @@ function applyZone({ snap = false } = {}) {
   dock.redraw();
   rig.updateMatrixWorld(true);
   updateFlat();
+  syncMenu();
   if (rooms) {
     rooms.root.visible = space() === 'room';
     rooms.setZone(state.dock);
   }
-  // the realistic room is lit from its skyline photo and tone mapped like a camera; everything else stays as it was
+  // Use the shared environment for all four virtual rooms. Keep passthrough transparent.
   const realOn = !!(rooms?.real && rooms.real.zone === state.dock && space() === 'room');
   renderer.toneMapping = realOn ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
   renderer.toneMappingExposure = realOn ? rooms.real.exposure : 1;
@@ -439,14 +425,31 @@ function redrawZone() {
 }
 function setDock(id) {
   if (!validRooms.includes(id)) return;
+  for (const ptr of pointers) endDrag(ptr);
   state.dock = id;
   store.set(ROOM_KEY, id);
+  // Keep an explicit room link in sync on reload and after an app round trip.
+  if (validRooms.includes(requestedRoom) || legacyLink) {
+    const url = new URL(location.href);
+    url.searchParams.delete('look');
+    url.searchParams.set('room', id);
+    history.replaceState(history.state, '', url);
+  }
   state.focus = null;
   if (!state.mode) resetView();
   applyZone({ snap: true });
 }
+function showPanel(id, bringForward = false) {
+  if (zoneOf[id] !== state.dock) return;
+  if (state.focus || (bringForward && reader.hidden)) focusPanel(id);
+  else if (!reader.hidden) {
+    const card = panels[id].article;
+    reader.scrollTop += card.getBoundingClientRect().top - reader.getBoundingClientRect().top - 28;
+  }
+}
 function focusPanel(id) {
   if (id && zoneOf[id] !== state.dock) return;
+  for (const ptr of pointers) endDrag(ptr);
   state.focus = id;
   if (!state.mode) resetView();
   applyZone({ snap: true });
@@ -612,7 +615,7 @@ let look = null;
 const yawPitch = { yaw: 0, pitch: 0 };
 function resetView() {
   yawPitch.yaw = 0;
-  yawPitch.pitch = state.focus ? 0 : state.dock === 'study' ? -0.37 : state.dock === 'sports' ? 0.12 : 0;
+  yawPitch.pitch = state.focus ? 0 : ['sports', 'ops'].includes(state.dock) ? 0.12 : 0;
   camera.rotation.set(yawPitch.pitch, 0, 0, 'YXZ');
   camera.updateMatrixWorld();
 }
@@ -630,7 +633,6 @@ renderer.domElement.addEventListener('pointermove', (e) => {
 });
 renderer.domElement.addEventListener('pointerdown', (e) => {
   setNdc(e);
-  updatePointers();
   if (!press(mouse)) look = { x: e.clientX, y: e.clientY, yaw: yawPitch.yaw, pitch: yawPitch.pitch };
 });
 window.addEventListener('pointerup', () => {
@@ -650,12 +652,9 @@ function resize() {
   camera.aspect = w / h;
   camera.fov = Math.max(74, THREE.MathUtils.radToDeg(2 * Math.atan(0.84 / camera.aspect)));
   camera.updateProjectionMatrix();
-  renderer.setSize(w, h);
+  if (renderer.domElement.clientWidth !== w || renderer.domElement.clientHeight !== h) renderer.setSize(w, h);
 }
-window.addEventListener('resize', () => {
-  updateFlat();
-  resize();
-});
+window.addEventListener('resize', updateFlat);
 // ---------- test log: what actually happened on this headset ----------
 let session = null,
   rec = null,
@@ -665,6 +664,7 @@ function startRecord(mode, tapAt) {
     start: Date.now(),
     tapAt,
     first: firstEntry,
+    quality,
     hz: null,
     mode,
     launchMs: null,
@@ -711,6 +711,7 @@ function finishRecord() {
     page: rec.pageMs === null ? null : Math.round(rec.pageMs / 100) / 10,
     hz: rec.hz === null ? null : Math.round(rec.hz),
     device: DEVICE,
+    quality: rec.quality,
     build: buildId(),
     roundTrip: rec.roundTrip,
   };
@@ -735,6 +736,7 @@ async function enterXR(mode) {
     });
     session = s;
     state.mode = mode;
+    state.tools = false;
     state.lastMode = mode;
     state.focus = null;
     const ar = mode === 'immersive-ar';
@@ -784,7 +786,7 @@ function onSessionEnd() {
   scene.background = VOID;
   renderer.setClearColor(0x000000, 1);
   camera.position.set(0, EYE, 0);
-  camera.rotation.set(yawPitch.pitch, yawPitch.yaw, 0, 'YXZ');
+  resetView();
   rig.position.set(0, 0, 0);
   rig.rotation.set(0, 0, 0);
   stage.position.set(0, 0, 0);
@@ -809,7 +811,16 @@ function openApp(id) {
   state.pendingApp = id;
   // Resume the public selection even if the browser discards the background tab.
   try {
-    sessionStorage.setItem(prefix + 'return', JSON.stringify({ dock: state.dock, sel: state.sel }));
+    sessionStorage.setItem(
+      prefix + 'return',
+      JSON.stringify({
+        dock: state.dock,
+        sel: state.sel,
+        game: state.game,
+        week: state.sportsWeek,
+        season: state.sportsSeason,
+      }),
+    );
   } catch {}
   if (session) exitXR();
   else {
@@ -821,12 +832,79 @@ function openApp(id) {
 // ---------- 2D page (outside the headset view) ----------
 const ui = document.getElementById('ui');
 const $ = (id) => document.getElementById(id);
+const descriptions = {
+  invest: 'Choose a stock to link the chart wall and research desk.',
+  ops: 'Check what needs you, inspect automation results or open an app.',
+  sports: 'Pick a week and matchup, then compare the teams.',
+  study: 'Review FP513 cards, revisit misses and time a study session.',
+};
+const sources = { paper: 'Apex paper', agentic: 'Agentic targets', ops: 'Operations', nfl: 'NFL' };
+for (const [id, name] of ZONES) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.room = id;
+  button.textContent = name;
+  button.onclick = () => setDock(id);
+  $('start-rooms').append(button);
+}
+$('quality').value = quality;
+$('quality').onchange = () => {
+  quality = $('quality').value;
+  store.set(QUALITY_KEY, quality);
+  renderer.xr.setFramebufferScaleFactor(qualityLevels[quality]);
+};
+$('refresh').onclick = refreshSources;
+async function refreshSources() {
+  if (refreshLabel === 'Checking…') return;
+  clearTimeout(refreshReset);
+  refreshLabel = 'Checking…';
+  dock.redraw();
+  syncMenu();
+  await loadLive();
+  refreshLabel = Object.keys(sources).every((k) => live[k].state === 'ok') ? 'Checked' : 'Check feeds';
+  dock.redraw();
+  syncMenu();
+  refreshReset = setTimeout(() => {
+    refreshLabel = 'Refresh';
+    dock.redraw();
+    syncMenu();
+  }, 3500);
+}
+function syncMenu() {
+  for (const b of $('start-rooms').children) {
+    const selected = b.dataset.room === state.dock;
+    b.setAttribute('aria-pressed', String(selected));
+    b.classList.toggle('selected', selected);
+  }
+  $('room-hint').textContent = descriptions[state.dock];
+  $('dock-side').textContent = layout.left ? 'left' : 'right';
+  $('refresh').textContent = refreshLabel;
+  $('refresh').disabled = refreshLabel === 'Checking…';
+  const rows = Object.entries(sources).map(([key, name]) => {
+    const el = document.createElement('div'),
+      val = document.createElement('strong');
+    const s = live[key],
+      stale = isStale(key);
+    el.textContent = name;
+    val.textContent =
+      s.state === 'ok'
+        ? (stale ? 'Stale · ' : '') + (stamp(s.data.asOf) || 'Undated') + (s.data.partial ? ' · Partial' : '')
+        : s.state === 'loading'
+          ? 'Loading…'
+          : 'Unavailable';
+    if (stale || s.state === 'error' || s.data?.partial) val.className = 'warning';
+    el.append(val);
+    return el;
+  });
+  $('source-list').replaceChildren(...rows);
+}
 function showError(msg) {
   const e = $('error');
   e.textContent = msg;
   e.hidden = false;
 }
 function showLanding() {
+  ui.scrollTop = 0;
   $('error').hidden = true;
   const app = state.pendingApp ? appById(state.pendingApp) : null;
   $('app-card').hidden = !app;
@@ -835,6 +913,7 @@ function showLanding() {
     $('app-link').href = app.url;
     $('app-link').textContent = `Open ${app.name}`;
   }
+  syncMenu();
   const want = state.nextMode || state.lastMode;
   $('enter-ar').classList.toggle('primary', want === 'immersive-ar');
   $('enter-vr').classList.toggle('primary', want === 'immersive-vr');
@@ -867,6 +946,7 @@ function renderLog() {
       e.page ? `${e.page} s` : '–',
       e.roundTrip ? 'Yes' : 'No',
       e.build ?? '1.0',
+      e.quality ?? '–',
     ];
     for (const c of cells) {
       const td = document.createElement('td');
@@ -907,8 +987,10 @@ function updateFlat() {
   $('scene-toggle').hidden = !active || !narrow();
   $('scene-toggle').textContent = wideRoom ? 'Panel view' : 'Full room';
   reader.hidden = !stacked;
-  for (const b of document.querySelectorAll('#flatdock button'))
+  for (const b of document.querySelectorAll('#flatdock button')) {
     b.classList.toggle('primary', b.dataset.zone === state.dock);
+    b.setAttribute('aria-pressed', String(b.dataset.zone === state.dock));
+  }
   const nav = $('paneldock');
   nav.replaceChildren();
   function add(name, fn, on) {
@@ -946,6 +1028,7 @@ for (const p of Object.values(panels)) {
     const large = scroller.classList.toggle('large');
     zoom.textContent = large ? 'Fit' : 'Enlarge';
     scroller.scrollLeft = 0;
+    zoom.setAttribute('aria-pressed', String(large));
   };
   p.canvas.setAttribute('aria-label', labels[p.id]);
   p.canvas.addEventListener('click', (e) => {
@@ -1013,17 +1096,29 @@ async function checkSupport() {
 
 // ---------- live data ----------
 function onLiveNow() {
+  syncMenu();
   const t = views.tickerText();
   if (rooms) rooms.setTicker(t || 'PAPER SCAN UNAVAILABLE');
 }
+// Coalesce near-simultaneous feed completions. Avoid repainting large wall
+// textures when an unrelated room receives data.
+let feedsDirty = false;
+const seen = {};
 onLive(() => {
-  redrawZone();
-  onLiveNow();
+  feedsDirty = true;
 });
+function flushFeeds() {
+  feedsDirty = false;
+  const changed = Object.keys(sources).filter((k) => seen[k] !== live[k]);
+  for (const k of changed) seen[k] = live[k];
+  const dependencies = { invest: ['agentic', 'paper'], ops: ['ops', 'paper', 'nfl'], sports: ['nfl'], study: [] };
+  if (changed.some((k) => dependencies[state.dock].includes(k))) redrawZone();
+  onLiveNow();
+}
 loadLive();
 const refreshPeriod = 10 * 60 * 1000;
 setInterval(() => {
-  if (!document.hidden) loadLive();
+  if (session || !document.hidden) loadLive();
 }, refreshPeriod);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && Date.now() - live.loadedAt >= refreshPeriod) loadLive();
@@ -1033,13 +1128,16 @@ document.addEventListener('visibilitychange', () => {
 let lastTick = 0,
   lastT = 0;
 renderer.setAnimationLoop((t) => {
+  // Keep the full headset cadence. A static preview needs much less GPU work.
+  if (!renderer.xr.isPresenting && !look && !mouse.drag && t >= lastT && t - lastT < (preview ? 32 : 80)) return;
+  if (feedsDirty) flushFeeds();
   const dt = Math.min(0.1, (t - lastT) / 1000) || 0;
   lastT = t;
   if (renderer.xr.isPresenting) {
     recordFrame(t);
     if (pendingRecenter > 0 && --pendingRecenter === 0) recenter();
   }
-  if (t - lastTick > 1000) {
+  if (t - lastTick >= 1000 || t < lastTick) {
     lastTick = t;
     const tm = state.timer;
     if (tm.running) {
@@ -1053,7 +1151,7 @@ renderer.setAnimationLoop((t) => {
     const minute = new Date().getMinutes();
     if (minute !== state.minute) {
       state.minute = minute;
-      redrawZone();
+      if (state.dock !== 'study') redrawZone();
       onLiveNow();
     }
   }
@@ -1061,7 +1159,7 @@ renderer.setAnimationLoop((t) => {
   const k = 1 - Math.exp(-dt * 12);
   for (const [id] of SCREENS[state.dock]) {
     const p = panels[id];
-    if (pointers.some((q) => q.drag?.panel === p)) continue;
+    if (!p.mesh.visible || pointers.some((q) => q.drag?.panel === p)) continue;
     p.mesh.position.lerp(p.goal.p, k);
     p.mesh.quaternion.slerp(p.goal.q, k);
     p.mesh.scale.setScalar(p.mesh.scale.x + (p.goal.s - p.mesh.scale.x) * k);

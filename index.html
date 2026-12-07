@@ -357,6 +357,101 @@
           bottom: 62px;
         }
       }
+      #start-rooms button {
+        background: #172637;
+        color: #d6e4ee;
+        min-height: 48px;
+        text-align: left;
+        justify-content: flex-start;
+        gap: 10px;
+      }
+      #start-rooms button::before {
+        content: '';
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--room-color, #73d3ef);
+      }
+      #start-rooms [data-room='ops'] {
+        --room-color: #b4b4ff;
+      }
+      #start-rooms [data-room='sports'] {
+        --room-color: #71e3aa;
+      }
+      #start-rooms [data-room='study'] {
+        --room-color: #ffca83;
+      }
+      #start-rooms button.selected {
+        background: #2b3034;
+        border-color: var(--lamp);
+        color: #fff;
+      }
+      #source-list {
+        margin: 14px 0;
+        display: grid;
+        gap: 9px;
+        font-size: 14px;
+      }
+      #source-list div {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      #source-list strong {
+        color: #8de5c1;
+        text-align: right;
+      }
+      #source-list .warning {
+        color: #ffbf87;
+      }
+      #refresh,
+      #clear-log {
+        margin-top: 12px;
+        width: 100%;
+      }
+      details label {
+        display: block;
+        font-size: 14px;
+        margin: 16px 0 8px;
+      }
+      select {
+        width: 100%;
+        color: var(--on);
+        background: #172637;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        font: inherit;
+        padding: 12px;
+        margin: 0 0 8px;
+      }
+      details summary {
+        padding: 7px 0;
+      }
+      #room-hint {
+        min-height: 2.9em;
+      }
+      #flatdock,
+      #paneldock {
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      @media (min-aspect-ratio: 1/1) and (min-width: 900px) and (max-aspect-ratio: 1.5/1) {
+        #paneldock {
+          top: auto;
+          bottom: 68px;
+        }
+      }
+      @media (max-width: 355px) {
+        #flatdock button,
+        #paneldock button {
+          padding: 5px;
+          font-size: 11px;
+        }
+        #start-rooms button {
+          padding: 6px;
+          font-size: 14px;
+        }
+      }
     </style>
     <script type="importmap">
       { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/jsm/" } }
@@ -369,10 +464,8 @@
       <section class="card">
         <p class="eyebrow">SPATIAL HQ &nbsp; / &nbsp; QUEST 3</p>
         <h1>Skyline</h1>
-        <p>
-          Point and pinch or use the trigger. Select a stock to update the wall and research desk. Prices are
-          dated, and this workspace cannot place orders.
-        </p>
+        <nav class="row" id="start-rooms" aria-label="Choose a room"></nav>
+        <p id="room-hint" aria-live="polite"></p>
         <div class="row">
           <button id="enter-vr" type="button">Enter Skyline</button>
           <button id="enter-ar" type="button">Mixed reality</button>
@@ -381,8 +474,8 @@
         <p id="error" hidden></p>
         <button class="quiet" id="hide-menu" type="button">Preview workspace</button>
         <p class="tag">
-          Look down to your right for the dock. Pick a screen to bring it closer, or choose Room view to see
-          them all. Hold the top edge to move a screen. Layout lets you switch sides, zoom or undo.
+          Look down to your <span id="dock-side">right</span> for the dock. Pinch or use the trigger. Select a
+          screen to bring it closer. Hold its top edge to move it. Layout lets you zoom, switch sides or undo.
         </p>
       </section>
 
@@ -394,6 +487,28 @@
       </section>
 
       <section class="card">
+        <details>
+          <summary>Data and refresh</summary>
+          <div id="source-list" aria-live="polite"></div>
+          <p class="tag">
+            Dates come from each source. Spatial HQ checks for updates every ten minutes while open. Market prices
+            and scores can be delayed. This workspace cannot place orders.
+          </p>
+          <button class="quiet" id="refresh" type="button">Refresh</button>
+        </details>
+        <details>
+          <summary>Headset graphics</summary>
+          <label for="quality">Resolution on next entry</label>
+          <select id="quality">
+            <option value="sharp">Sharp · 1.4×</option>
+            <option value="balanced">Balanced · 1.15×</option>
+            <option value="native">Standard · 1×</option>
+          </select>
+          <p class="tag">
+            Sharp keeps the original resolution. If movement stutters, try Balanced or Standard, then re-enter.
+            This setting stays on this device.
+          </p>
+        </details>
         <details>
           <summary>Headset test results</summary>
           <p class="tag" id="log-empty">
@@ -414,6 +529,7 @@
                   <th>Page to VR</th>
                   <th>Return trip</th>
                   <th>Build</th>
+                  <th>Graphics</th>
                 </tr>
               </thead>
               <tbody id="log-rows"></tbody>
@@ -439,6 +555,6 @@
       <button type="button" data-zone="study">Study</button>
     </nav>
 
-    <script type="module" src="src/main.js?v=72fec4d"></script>
+    <script type="module" src="src/main.js?v=66a2563"></script>
   </body>
 </html>

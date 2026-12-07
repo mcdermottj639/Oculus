@@ -1,3 +1,4 @@
+import { footballArchive } from './football.js?v=66a2563';
 // Published read-only feeds. Never fetch Portfolio's private account file.
 // Agentic publishes more than this view requires. Retain only the target fields below.
 const BASE = 'https://mcdermottj639.github.io';
@@ -286,6 +287,7 @@ async function loadOps() {
       title: n.title,
       note: (n.chip || '').replace(/^Waiting on you\s*·\s*/i, ''),
       who: n.who,
+      checkNote: typeof checks?.items?.[n.key]?.note === 'string' ? checks.items[n.key].note : '',
       desc: n.desc || '',
       steps: Array.isArray(n.steps) ? n.steps.filter((x) => typeof x === 'string') : [],
     }));
@@ -300,7 +302,7 @@ async function loadOps() {
       counts[status]++;
       const verified = status === 'ok' && t.v === 'yes';
       if (verified) counts.verified++;
-      return { name: t.n, last: t.l || '', status: t.s || 'other', verified };
+      return { name: t.n, last: t.l || '', cadence: t.c || '', status: t.s || 'other', verified };
     });
     return { name: ar.name, total: tasks.length, ...counts, tasks };
   });
@@ -314,90 +316,48 @@ async function loadOps() {
     areas,
     partial,
     paused: (L.paused ?? []).length,
+    pausedNames: (L.paused ?? []).filter((x) => typeof x === 'string'),
   };
 }
 
-function scoreStatus(g) {
-  const status = String(g.status?.type?.state ?? g.status ?? '').toLowerCase();
-  if (
-    g.completed === true ||
-    g.status?.type?.completed === true ||
-    ['final', 'complete', 'completed', 'post'].includes(status)
-  )
-    return 'Final';
-  return ['live', 'in_progress', 'in progress', 'in'].includes(status) ? 'Live' : 'Score';
-}
 async function loadNfl() {
-  const d = await read(SRC.nfl);
-  if (!Array.isArray(d.games)) throw new Error('Missing schedule');
-  const season = d.currentSeason;
-  const scored = d.games.filter(
-    (g) =>
-      g.season === season &&
-      Number.isFinite(g.week) &&
-      Number.isFinite(g.homeScore) &&
-      Number.isFinite(g.awayScore),
-  );
-  const week = scored.reduce((max, g) => Math.max(max, g.week), 0) || null;
-  const games = scored
-    .filter((g) => g.week === week)
-    .map((g) => ({
-      id: g.id,
-      date: g.date,
-      home: g.home,
-      away: g.away,
-      status: scoreStatus(g),
-      homeScore: Math.round(g.homeScore),
-      awayScore: Math.round(g.awayScore),
-      sides: Object.fromEntries(
-        [g.home, g.away].map((t) => {
-          const s = g.sides?.[t] ?? {};
-          return [
-            t,
-            {
-              passEPA: s.passEPA ?? null,
-              rushEPA: s.rushEPA ?? null,
-              plays: s.plays ?? null,
-              success: s.success ?? null,
-              qb: s.qbs?.[0]?.name ?? null,
-            },
-          ];
-        }),
-      ),
-    }))
-    .sort((x, y) => Date.parse(x.date) - Date.parse(y.date));
-  return { asOf: d.generatedAt, season, week, games };
+  return footballArchive(await read(SRC.nfl));
 }
 
-let loading = false;
-export async function loadLive() {
-  if (loading) return;
-  loading = true;
-  try {
-    const feeds = { paper: loadPaper, agentic: loadAgentic, ops: loadOps, nfl: loadNfl };
-    for (const k of Object.keys(feeds)) if (live[k].state !== 'ok') live[k] = { state: 'loading' };
-    emit();
-    await Promise.all(
-      Object.entries(feeds).map(async ([key, load]) => {
-        try {
-          live[key] = { state: 'ok', data: await load() };
-        } catch (e) {
-          const error =
-            e.name === 'AbortError'
-              ? 'Request timed out'
-              : /^HTTP \d{3}$/.test(e.message)
-                ? e.message
-                : 'Check the connection or published file';
-          live[key] = { state: 'error', error };
-        }
-        emit();
-      }),
-    );
-    live.loadedAt = Date.now();
-    emit();
-  } finally {
-    loading = false;
-  }
+// Manual refresh joins an existing fetch so the dock only confirms completion
+// after all four groups settle.
+let loading;
+export function loadLive() {
+  if (!loading)
+    loading = Promise.resolve()
+      .then(readSources)
+      .finally(() => {
+        loading = null;
+      });
+  return loading;
+}
+async function readSources() {
+  const feeds = { paper: loadPaper, agentic: loadAgentic, ops: loadOps, nfl: loadNfl };
+  for (const k of Object.keys(feeds)) if (live[k].state !== 'ok') live[k] = { state: 'loading' };
+  emit();
+  await Promise.all(
+    Object.entries(feeds).map(async ([key, load]) => {
+      try {
+        live[key] = { state: 'ok', data: await load() };
+      } catch (e) {
+        const error =
+          e.name === 'AbortError'
+            ? 'Request timed out'
+            : /^HTTP \d{3}$/.test(e.message)
+              ? e.message
+              : 'Check the connection or published file';
+        live[key] = { state: 'error', error };
+      }
+      emit();
+    }),
+  );
+  live.loadedAt = Date.now();
+  emit();
 }
 
 // Allow a Friday paper scan through Monday morning in New York. After that

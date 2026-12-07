@@ -1,7 +1,7 @@
 // The wall and research desk always follow the same explicit selection.
 // Plan values, scan prices and recorded closes have separate labels and dates.
-import { C, text, wrap, roundRect } from './panel.js?v=72fec4d';
-import { live, stamp, isStale, loadLive, historyFor } from './live.js?v=72fec4d';
+import { C, text, wrap, roundRect } from './panel.js?v=66a2563';
+import { live, stamp, isStale, loadLive, historyFor } from './live.js?v=66a2563';
 
 export const APEX = '#ffbf72',
   AGENTIC = '#60ddd5';
@@ -63,24 +63,35 @@ function button(p, id, x, y, w, h, title, action, accent = C.ink, active = false
   );
   p.region(id, x, y, w, h, action);
 }
+// Never trim the end of a number, date or price range to an ellipsis.
+function fitValue(c, value, x, y, size, color, max, align = 'left', bold = true) {
+  c.font = (bold ? '600 ' : '500 ') + size + 'px ' + font;
+  const width = c.measureText(value).width;
+  label(c, value, x, y, Math.min(size, Math.floor((size * max) / (width || 1))), color, undefined, align, bold);
+}
 function stampAt(c, key, x, y, w, prefix = '') {
-  label(c, prefix + srcDate(key), x, y, 35, isStale(key) ? C.blocked : SUB, w, 'right');
+  if (live[key]?.state !== 'ok') return;
+  const value = srcDate(key);
+  c.font = '500 35px ' + font;
+  const full = prefix + value;
+  fitValue(
+    c,
+    c.measureText(full).width <= w ? full : value,
+    x,
+    y,
+    35,
+    isStale(key) ? C.blocked : SUB,
+    w,
+    'right',
+    false,
+  );
 }
 function unavailable(c, p, key, name) {
   const src = live[key],
     loading = src.state === 'loading',
     y = p.H / 2 - 40;
   label(c, name, p.W / 2, y, 54, key === 'paper' ? APEX : AGENTIC, p.W - 96, 'center', true);
-  label(
-    c,
-    loading ? 'Loading…' : src.state === 'ok' ? 'Choose another name from this list.' : 'Source unavailable',
-    p.W / 2,
-    y + 68,
-    39,
-    SUB,
-    p.W - 96,
-    'center',
-  );
+  label(c, loading ? 'Loading…' : 'Source unavailable', p.W / 2, y + 68, 39, SUB, p.W - 96, 'center');
   if (!loading) button(p, 'retry', p.W / 2 - 160, y + 100, 320, 82, 'Refresh', loadLive);
 }
 function linesOf(c, s, w, size) {
@@ -120,10 +131,14 @@ function levels(s) {
     ['target', 'Target', s.target, money(s.target), C.moving],
   ].filter((t) => ok(t[2]));
 }
+function entryBasis(s) {
+  return s.lo !== s.hi ? 'entry midpoint' : s.kind === 'pos' ? 'paper fill' : 'entry';
+}
 function entryDistance(s, v) {
   if (!ok(v) || !ok(s.entry)) return ['Entry distance', '—'];
   if (s.kind === 'pos') return ['From paper fill', signed(change(v, s.entry))];
-  if (s.lo !== s.hi && v >= s.lo && v <= s.hi) return ['Entry zone', 'Inside'];
+  if (s.lo !== s.hi && v >= s.lo && v <= s.hi)
+    return [s.kind === 'agentic' && !s.point ? 'Entry zone at plan date' : 'Entry zone', 'Inside'];
   const ref = v > s.hi ? s.hi : s.lo;
   return [s.lo !== s.hi ? 'From nearest edge' : 'From entry', signed(change(v, ref))];
 }
@@ -161,6 +176,12 @@ export function makeInvestViews({ state, act }) {
     state.read = id;
     state.tab.desk = 'inspect';
     refresh();
+  }
+  function inspectFromWall(id) {
+    inspect(id);
+    // Keep the full room in place. In Focus, bring the hidden desk into view.
+    // In the phone reader, scroll to the same details.
+    act.showPanel('desk');
   }
   function current() {
     const A = live.agentic.state === 'ok' ? live.agentic.data : null;
@@ -217,18 +238,70 @@ export function makeInvestViews({ state, act }) {
     s.canCompare = s.mode === 'daily' && common.length > 1;
     s.compare = s.canCompare && state.compare;
     s.rows = s.mode === 'daily' ? (s.compare ? common : recent) : s.bars.length === 1 && !s.returns ? recent : [];
-    s.point = s.rows.find((b) => b.date === state.day) || s.rows.at(-1);
+    // A refreshed file can drop a session. Never silently inspect a different date.
+    s.point = state.day ? s.rows.find((b) => b.date === state.day) : s.rows.at(-1);
+    s.missingDay = !!state.day && !s.point;
     s.price = s.point?.close ?? s.plan;
     s.touch = stopTouch(s);
     return s;
   }
   function missing(c, p) {
     const paper = state.sel && state.sel.kind !== 'agentic';
-    unavailable(
+    const key = paper ? 'paper' : 'agentic',
+      source = live[key];
+    const name = paper ? 'Apex paper' : 'Agentic targets';
+    const cx = p.W / 2,
+      y = p.H / 2;
+    const title = state.sel ? name + '   /   ' + state.sel.id : name;
+    label(c, title, cx, y - 86, 54, paper ? APEX : AGENTIC, p.W - 96, 'center', true);
+    const reason =
+      source.state === 'ok'
+        ? (state.sel ? 'Selection missing from this file' : 'No targets published') + '   ·   ' + srcDate(key)
+        : source.state === 'loading'
+          ? 'Loading…'
+          : 'Source unavailable. Retry or choose a list.';
+    label(c, reason, cx, y - 13, 39, SUB, p.W - 96, 'center');
+    for (const [id, title, x] of [
+      ['apex', 'Apex paper', cx - 466],
+      ['agentic', 'Agentic targets', cx - 146],
+    ]) {
+      button(p, 'choose-' + id, x, y + 46, 298, 86, title, () => {
+        if (id === 'agentic' && state.tab.agentic === 'private') state.tab.agentic = 'alloc';
+        if (id === 'apex')
+          state.tab.apex =
+            state.sel?.kind === 'apex' || !live.paper.data?.positions?.length ? 'radar' : 'positions';
+        act.focusPanel(id);
+      });
+    }
+    if (source.state !== 'loading') button(p, 'retry', cx + 174, y + 46, 292, 86, 'Refresh', loadLive);
+  }
+  function missingDay(c, p, s) {
+    const cx = p.W / 2,
+      y = p.H / 2;
+    label(c, s.owner + '   /   ' + s.sym, cx, y - 90, 48, s.color, p.W - 96, 'center', true);
+    label(
       c,
+      'The selected close for ' + date(state.day) + ' is no longer in this view.',
+      cx,
+      y - 16,
+      38,
+      SUB,
+      p.W - 96,
+      'center',
+    );
+    button(
       p,
-      paper ? 'paper' : 'agentic',
-      (paper ? 'Apex paper' : 'Agentic targets') + (state.sel ? '   /   ' + state.sel.id : ''),
+      'reset-date',
+      cx - 225,
+      y + 40,
+      450,
+      86,
+      s.rows.length ? 'Show latest close' : 'Show available data',
+      () => {
+        state.day = null;
+        state.read = null;
+        refresh();
+      },
     );
   }
   function controls(p, s) {
@@ -324,8 +397,8 @@ export function makeInvestViews({ state, act }) {
       line(c, right, yAt(v), right + 32, y, color, 2);
       box(c, right + 32, y - 46, 335, 99, p.isHovered(id) || state.read === id ? '#30475f' : muted, 12);
       label(c, title, right + 48, y - 8, 32, color, 305);
-      label(c, amount, right + 48, y + 37, amount.length > 14 ? 31 : 42, C.ink, 310, 'left', true);
-      p.region(id, right + 20, y - 50, 355, 104, () => inspect(id));
+      fitValue(c, amount, right + 48, y + 37, 42, C.ink, 310);
+      p.region(id, right + 20, y - 50, 355, 104, () => inspectFromWall(id));
     });
   }
   // The published periods are independent snapshots. Use the same scale and
@@ -379,7 +452,7 @@ export function makeInvestViews({ state, act }) {
         }
         label(c, signed(v), 1748, yy + 15, 44, color, 192, 'right', true);
       });
-      p.region(id, 603, y - 80, 1156, 160, () => inspect(id));
+      p.region(id, 603, y - 80, 1156, 160, () => inspectFromWall(id));
     });
     // Plan tags have their own price axis, separate from percentage returns.
     const marks = levels(s),
@@ -397,7 +470,7 @@ export function makeInvestViews({ state, act }) {
     const info =
       n && ok(r['spy' + n])
         ? n + ' months   ·   ' + signed(r['m' + n] - r['spy' + n], ' points') + ' vs SPY'
-        : 'Select a period for details on the desk.';
+        : 'Select a period or plan level for details.';
     label(c, info, 613, 701, 37, SUB, 1132);
   }
   function chart(p, s) {
@@ -483,13 +556,13 @@ export function makeInvestViews({ state, act }) {
         distances.forEach(([key, title, v, color], i) => {
           const y = 399 + i * 85,
             id = 'distance-' + key;
-          if (p.isHovered(id)) box(c, L - 12, y - 40, 956, 80, muted);
+          if (p.isHovered(id) || state.read === id) box(c, L - 12, y - 40, 956, 80, muted);
           label(c, title, L, y + 14, 38, SUB);
           if (ok(v)) {
             const w = (528 * Math.abs(v)) / limit;
             box(c, L + 194, y - 17, 528, 34, GRID, 5);
             if (w > 0) box(c, L + 194, y - 17, w, 34, color, Math.min(w / 2, 5));
-            p.region(id, L - 12, y - 40, 956, 80, () => inspect('tag-' + key));
+            p.region(id, L - 12, y - 40, 956, 80, () => inspectFromWall('distance-' + key));
           }
           label(c, signed(v), L + 933, y + 16, 48, color, 198, 'right', true);
         });
@@ -497,7 +570,7 @@ export function makeInvestViews({ state, act }) {
         label(c, ok(rr) ? num(rr, 2) + '×' : '—', L + 341, 594, 62, C.ink, 391, 'left', true);
       }
       tags(p, s, marks, Y, R, T, B);
-      label(c, 'Select a level to inspect it on the desk.', L, 687, 38, SUB);
+      label(c, 'Select a level for details.', L, 687, 38, SUB);
       return;
     }
     for (let i = 0; i <= 4; i++) line(c, L, T + (i * (B - T)) / 4, R, T + (i * (B - T)) / 4);
@@ -551,7 +624,7 @@ export function makeInvestViews({ state, act }) {
     rows.forEach((b, i) => {
       const start = i ? (X(i - 1) + X(i)) / 2 : L,
         end = i === rows.length - 1 ? R : (X(i) + X(i + 1)) / 2;
-      p.region('bar-' + i, start, T, end - start, B - T, () => inspect('bar:' + b.date));
+      p.region('bar-' + i, start, T, end - start, B - T, () => inspectFromWall('bar:' + b.date));
       if (p.isHovered('bar-' + i)) dot(c, X(i), Y(val(b)), C.ink, 13);
     });
     label(c, date(first.date), L, 639, 35, SUB);
@@ -571,11 +644,13 @@ export function makeInvestViews({ state, act }) {
       : s.compare
         ? 'SPY and ' + s.sym + ' use the same dates. Turn SPY off for plan levels.'
         : s.planLabel + '   ' + money(s.plan) + '   ·   ' + date(s.planDay);
-    label(c, info, L, 706, 38, s.touch ? C.blocked : SUB, 1510);
+    label(c, info, L, 706, 38, s.touch ? C.blocked : SUB, 1190);
   }
   function drawHero(c, p) {
     const s = current();
     if (!s) return missing(c, p);
+    if (s.missingDay) return missingDay(c, p, s);
+    button(p, 'show-desk', 1860, 643, 288, 78, 'Research desk', () => act.focusPanel('desk'));
     box(c, 48, 86, 8, 46, s.color, 4);
     label(
       c,
@@ -589,15 +664,23 @@ export function makeInvestViews({ state, act }) {
       true,
     );
     label(c, s.sym, 49, 239, 114, C.ink, 495, 'left', true);
-    label(c, s.name || '—', 54, 293, 36, SUB, 495);
-    label(
+    const name = linesOf(c, s.name || '—', 495, 36);
+    label(c, name[0], 54, 297, 36, SUB, 495);
+    if (name.length > 1) label(c, name.slice(1).join(' '), 54, 336, 36, SUB, 495);
+    const stalePrice = isStale(s.point ? 'paper' : s.src);
+    fitValue(
       c,
-      (s.point ? 'Close' : s.planLabel) + '   ·   ' + date(s.point?.date || s.planDay),
+      (stalePrice ? 'Stale · ' : '') +
+        (s.point ? 'Close' : s.planLabel) +
+        ' · ' +
+        date(s.point?.date || s.planDay),
       54,
       379,
       42,
-      s.color,
+      stalePrice ? C.blocked : s.color,
       514,
+      'left',
+      false,
     );
     label(c, money(s.price), 49, 471, 82, C.ink, 515, 'left', true);
     const [k, v] = entryDistance(s, s.price);
@@ -634,7 +717,6 @@ export function makeInvestViews({ state, act }) {
         82,
         title,
         () => {
-          if (id !== state.tab[panel]) pages[panel] = 0;
           state.tab[panel] = id;
           refresh();
         },
@@ -644,11 +726,13 @@ export function makeInvestViews({ state, act }) {
     );
   }
   function pager(p, key, count, size, y, x = 48, w = 904) {
+    // Returning to a tab should restore the page the user left there.
+    const slot = state.tab[key] ? key + '/' + state.tab[key] : key;
     const total = Math.ceil(count / size),
-      n = (pages[key] = Math.min(pages[key] || 0, Math.max(0, total - 1)));
+      n = (pages[slot] = Math.min(pages[slot] || 0, Math.max(0, total - 1)));
     if (!count) return 0;
     const move = (delta) => () => {
-      pages[key] = n + delta;
+      pages[slot] = n + delta;
       refresh();
     };
     if (n) button(p, key + '-prev', x, y, 180, 80, 'Previous', move(-1));
@@ -666,11 +750,11 @@ export function makeInvestViews({ state, act }) {
     return n * size;
   }
   function sideList(p, key, rows, draw) {
+    const start = pager(p, key, rows.length, 5, 921);
     if (!rows.length) {
       label(p.ctx, 'No records available', 48, 570, 45, SUB);
       return;
     }
-    const start = pager(p, key, rows.length, 5, 921);
     rows.slice(start, start + 5).forEach((r, i) => draw(r, 365 + 110 * i));
   }
   function row(p, id, y, on, accent, action) {
@@ -743,14 +827,14 @@ export function makeInvestViews({ state, act }) {
       const list = d.positions
         .filter((r) => !graded || Number(r.mark?.horizon) === 5)
         .sort((a, b) => b.cohort.localeCompare(a.cohort));
-      label(c, graded ? 'Five sessions' : 'Tracked picks', 48, 335, 43, C.ink);
+      label(c, graded ? 'Five sessions' : 'Ticker', 72, 335, 34, SUB);
       if (graded) {
         label(c, 'Return', 545, 335, 34, SUB, 184, 'right');
         label(c, 'SPY', 726, 335, 34, SUB, 176, 'right');
         label(c, 'Edge (pts)', 923, 335, 34, SUB, 190, 'right');
       } else {
         label(c, 'Batch', 298, 335, 34, SUB);
-        label(c, 'Since fill', 923, 335, 34, SUB, 222, 'right');
+        label(c, 'If held', 923, 335, 34, SUB, 222, 'right');
       }
       sideList(p, 'apex', list, (r, y) => {
         const id = (graded ? 'perf-' : 'pos-') + r.sym + '-' + r.cohort;
@@ -767,9 +851,20 @@ export function makeInvestViews({ state, act }) {
         } else {
           const crossed =
             ok(r.stop) && r.bars?.some((b) => ok(b.low) && b.low <= r.stop && b.date >= short(r.entryDate));
-          if (crossed) label(c, 'Stop hit', 545, y + 64, 32, C.blocked, 144);
+          if (crossed) label(c, 'Low ≤ stop', 507, y + 64, 32, C.blocked, 182);
           const ret = change(r.last, r.entry);
-          label(c, signed(ret), 923, y + 65, 43, tone(ret), 220, 'right');
+          label(c, signed(ret), 923, y + 48, 43, tone(ret), 220, 'right');
+          if (ok(ret))
+            label(
+              c,
+              r.lastFrom === 'scan' ? 'Scan · ' + date(d.asOf) : 'Close · ' + date(r.lastFrom),
+              923,
+              y + 85,
+              29,
+              SUB,
+              228,
+              'right',
+            );
         }
       });
       const g = d.graded;
@@ -819,7 +914,8 @@ export function makeInvestViews({ state, act }) {
     const d = live.agentic.data,
       alloc = state.tab.agentic === 'alloc';
     label(c, 'Target portfolio', 48, 335, 44, C.ink);
-    label(c, alloc ? 'Planned weight' : 'Plan price           Target', 950, 335, 34, SUB, 504, 'right');
+    if (!alloc) label(c, 'Plan price', 650, 335, 34, SUB, 260, 'right');
+    label(c, alloc ? 'Planned weight' : 'Target', 923, 335, 34, SUB, 290, 'right');
     const max = Math.max(1, ...d.names.map((n) => n.weightPct || 0));
     sideList(p, 'agentic', d.names, (r, y) => {
       const on = state.sel?.kind === 'agentic' && state.sel.id === r.ticker;
@@ -893,21 +989,24 @@ export function makeInvestViews({ state, act }) {
   function drawInspect(c, p, s) {
     const b = s.point,
       i = s.rows.indexOf(b),
-      tag = levels(s).find((t) => 'tag-' + t[0] === state.read);
+      fromEntry = state.read?.startsWith('distance-'),
+      tag = levels(s).find((t) => (fromEntry ? 'distance-' : 'tag-') + t[0] === state.read);
     if (tag) {
       label(c, tag[1] + '   ' + tag[3], 48, 314, 54, tag[4], 1180, 'left', true);
-      const basis = s.lo !== s.hi ? 'Entry midpoint' : s.kind === 'pos' ? 'Paper fill' : 'Entry';
+      const basis = entryBasis(s);
       const offset = change(tag[2], s.price);
       const desc =
         tag[0] === 'entry'
-          ? basis + '   ' + money(s.entry)
-          : signed(offset) +
-            ' from ' +
-            money(s.price) +
-            '   ·   ' +
-            (s.point ? 'Close' : s.planLabel) +
-            ' ' +
-            date(s.point?.date || s.planDay);
+          ? basis[0].toUpperCase() + basis.slice(1) + '   ' + money(s.entry)
+          : fromEntry
+            ? signed(change(tag[2], s.entry)) + ' from ' + basis + ' at ' + money(s.entry)
+            : signed(offset) +
+              ' from ' +
+              money(s.price) +
+              '   ·   ' +
+              (s.point ? 'Close' : s.planLabel) +
+              ' ' +
+              date(s.point?.date || s.planDay);
       label(c, desc, 48, 390, 42, C.ink, 1190);
       label(c, 'Plan dated ' + date(s.kind === 'pos' ? s.raw.cohort : s.asOf), 48, 468, 38, SUB);
       if (b) button(p, 'inspect-dates', 895, 411, 352, 83, 'Daily prices', () => inspect('bar:' + b.date));
@@ -990,7 +1089,8 @@ export function makeInvestViews({ state, act }) {
   function drawDesk(c, p) {
     const s = current();
     if (!s) return missing(c, p);
-    label(c, s.sym, 47, 109, 59, C.ink, 335, 'left', true);
+    if (s.missingDay) return missingDay(c, p, s);
+    label(c, s.sym, 47, 109, 59, C.ink, 300, 'left', true);
     label(c, s.owner, 364, 111, 34, s.color, 502, 'left', true);
     stampAt(c, s.src, 1206, 108, 330);
     tabs(
@@ -1003,10 +1103,11 @@ export function makeInvestViews({ state, act }) {
       ],
       48,
       145,
-      811,
+      737,
       s.color,
     );
-    button(p, 'open-portfolio', 886, 145, 362, 82, 'Open Portfolio ↗', () => act.openApp('portfolio'));
+    button(p, 'back-wall', 797, 145, 160, 82, '‹ Wall', () => act.focusPanel('hero'));
+    button(p, 'open-portfolio', 969, 145, 279, 82, 'Portfolio ↗︎', () => act.openApp('portfolio'));
     if (state.tab.desk === 'research') {
       const rows = linesOf(c, research(s), 1190, 36);
       const start = pager(p, 'notes', rows.length, 4, 451, 48, 1204);
@@ -1016,7 +1117,7 @@ export function makeInvestViews({ state, act }) {
       const r = s.raw,
         risk = ok(s.stop) && ok(s.entry) ? s.entry - s.stop : null;
       const rr = ok(r.target ?? r.tp1) && risk > 0 ? num((s.target - s.entry) / risk, 2) + '×' : '—';
-      const basis = s.lo !== s.hi ? 'entry midpoint' : s.kind === 'pos' ? 'paper fill' : 'entry';
+      const basis = entryBasis(s);
       const fields =
         s.kind === 'agentic'
           ? [

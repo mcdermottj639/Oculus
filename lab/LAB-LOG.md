@@ -4,6 +4,22 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
+## 2026-12-07 · 2.1.0 · All four rooms
+
+**Keep the integrated redesign.** Started at production 72fec4d and lab d589df7. Jack expanded the scope to all rooms on the live site. Earlier Investments-only priority notes are historical. Keep experiments separate from production.
+
+- Operations replaces the small center list with a curved status wall. Select an outcome or an area to inspect a run. The queue keeps individual actions, supporting notes and owners. Paused jobs are separate.
+- Sports uses a match wall, week browser and offensive comparison. The Dec 7 feed covered 761 games in 57 weeks across three seasons. Records and recent margins exclude the selected game and later games. Treat a score without a final status as a reported score.
+- Study puts cards at reading height. Missed review, undo and timer presets preserve earlier progress and deadlines. Investments links focused chart points to the research desk and makes the entry basis explicit.
+- All rooms share the Skyline shell. The retired model pack is no longer loaded. Hidden panels release large texture buffers. The timer canvas uses 1.72 instead of 3.06 megapixels per redraw. Preview rendering slows outside immersion. No headset frame-rate improvement is inferred.
+- Browser evidence uses public data and local screenshots kept outside the repository. Inspected the forward views, portrait navigation and individual panels. Checked all 20 cards, investment selections and Operations drilldowns. Default sightline samples at 1.2 and 1.7 m eye heights cleared the furnishings and both dock positions. Quest emulation covered room selection, focus, representative actions and input in both modes. Run the published check after deployment.
+
+Provisional desktop and emulation scores are readability 7.5/10, functionality 8.5/10, realism 7/10 and interaction 8/10. That gives 70 of 90 assessed points. Wider primary screens, linked details, distinct materials and eye-level study support these scores. Side labels still need Focus. Leave performance's 10 points open until headset testing. Next check real passthrough, sustained timing, controller and hand comfort, and label legibility at several distances.
+
+## 2026-12-07 · Production promotion
+
+Jack approved release of the Skyline lab build d589df7 as production 2.0.0. This supersedes the pending promotion note below. Physical headset results remain open. Continue experiments on the realism branch.
+
 ## 2026-12-07 · 2.0.0-lab · Skyline only
 
 **Keep for evaluation in the lab.** Started from realism f9ec1b3. Production stays on main a41dfc8 until Jack approves promotion. Jack chose Skyline. Existing look links lead to it. Leave the retired assets unused. The older directions below are history wherever this entry supersedes them.
