@@ -107,3 +107,44 @@ test('picks show the chosen side and its line, no grade, and newest week first',
   assert(!JSON.stringify(weeks).includes('ignored'));
   assert.deepEqual(savedPicks(null), []);
 });
+
+import { savedLeague, fantasyWeek } from '../src/clubdata.js';
+test('consented fantasy copy separates opposing score and players, drops bench and identifiers, dates carried standings', () => {
+  const now = Date.parse('2026-12-07T19:00:00Z');
+  const d = {
+    coreSyncedAt: now,
+    team: 'Blue',
+    opponent: {
+      opponent: 'Gold',
+      roster: [{ name: 'Example', status: 'active', pos: 'QB', points: 0, id: 'ignored' }],
+    },
+    rosterFull: [{ name: 'ignored', slot: 'BE' }],
+    matchup: { me: { team: 'Blue', score: 12 }, opponent: { team: 'Gold', score: 8 } },
+    carried: { season: now - 86400000 },
+    season: {
+      teams: [
+        { team: 'Blue', wins: 1, losses: 2, pointsFor: 310 },
+        { team: 'Gold', wins: 2, losses: 1, pointsFor: 300 },
+      ],
+    },
+  };
+  const s = savedLeague(d, now);
+  assert.equal(s.other, 8);
+  assert.equal(s.own.length, 0);
+  assert.equal(s.opponentStarters[0].points, 0);
+  assert.equal(s.opponentStarters[0].name, 'Example');
+  assert.equal(s.opponentStarters[0].projection, null);
+  assert.equal(s.league.rows[0].name, 'Gold');
+  assert.equal(s.league.at, d.carried.season);
+  assert.ok(s.league.carried);
+  assert.ok(!JSON.stringify(s).includes('ignored'));
+  d.matchup.__stale = true;
+  assert.equal(savedLeague(d, now), null);
+});
+test('fantasy week changes Tuesday at four Eastern in winter and summer', () => {
+  for (const cutoff of ['2026-12-08T09:00:00Z', '2026-09-08T08:00:00Z']) {
+    const t = Date.parse(cutoff);
+    assert.notEqual(fantasyWeek(t - 1), fantasyWeek(t));
+    assert.equal(fantasyWeek(t), cutoff.slice(0, 10));
+  }
+});

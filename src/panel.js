@@ -62,6 +62,8 @@ export class Panel {
       map: this.tex,
       transparent: true,
       side: THREE.DoubleSide,
+      // Flat and shallow curved displays have no overlapping front and back faces.
+      forceSinglePass: true,
       toneMapped: false,
     });
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h, 1, 1), mat);
@@ -136,13 +138,15 @@ export class Panel {
     if (this.grab) {
       // Grab bar along the top edge: hold here to move the panel.
       // Move handle along the top edge: point at it, hold the trigger (or pinch) and move your hand.
-      this.regions.push({ id: '__grab', x: 0, y: 0, w: this.W - 110, h: 72, action: 'grab' });
+      if (!this.fixed) this.regions.push({ id: '__grab', x: 0, y: 0, w: this.W - 110, h: 72, action: 'grab' });
       const grabOn = this.isHovered('__grab');
-      roundRect(ctx, this.W / 2 - 110, 16, 220, 18, 9);
-      ctx.fillStyle = grabOn ? C.lamp : 'rgba(200,215,245,0.45)';
-      ctx.fill();
-      if (grabOn)
-        text(ctx, 'Hold to move', this.W / 2, 66, { size: 22, weight: 600, color: C.lamp, align: 'center' });
+      if (!this.fixed) {
+        roundRect(ctx, this.W / 2 - 110, 16, 220, 18, 9);
+        ctx.fillStyle = grabOn ? C.lamp : 'rgba(200,215,245,0.45)';
+        ctx.fill();
+        if (grabOn)
+          text(ctx, 'Hold to move', this.W / 2, 66, { size: 22, weight: 600, color: C.lamp, align: 'center' });
+      }
       // Focus button, top right: brings this screen up close, or sends it back.
       const fx = this.W - 96,
         fy = 16,
