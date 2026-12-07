@@ -57,6 +57,7 @@ const outages = new Map(),
   verifiedFallback = new Set();
 function optionalSource(u) {
   if (u.origin === base.origin) {
+    if (u.pathname === '/CFP-Study-Lab/') return 'courses';
     if (u.pathname === '/League-History/season/current.json') return 'club';
     if (u.pathname === '/League-History/history.js') return 'history';
     if (/^\/Sports-Hub\/(supabase-config\.js|data\/(nfl-football|nba|cbb)-validation\.json)$/.test(u.pathname))
@@ -68,6 +69,7 @@ function optionalSource(u) {
     /^\/apis\/(?:site\/)?v2\/sports\/(?:football|basketball|baseball)\/([^/]+)\/(scoreboard|standings|teams\/(phi|bos|\d+)\/schedule)$/,
   );
   if (!m || !Object.values(leagues).includes(m[1])) return;
+  if (u.searchParams.has('season') && /^\d+$/.test(m[3])) return 'comparison';
   if (/^\d+$/.test(m[3])) return m[1] + '-team-' + m[3];
   return m[3] ? m[3] + 'sched' : m[1] + (m[2] === 'scoreboard' ? '-board' : '-stand');
 }
@@ -174,7 +176,7 @@ try {
         if (key) {
           if (!feeds) return await route.continue();
           const headers = { 'access-control-allow-origin': '*' };
-          if (espn && u.host === 'site.api.espn.com')
+          if (espn && key !== 'comparison' && u.host === 'site.api.espn.com')
             return await route.fulfill({ headers, path: join(espn, key + '.json') });
           return await route.fulfill({ headers, status: 503, json: { error: 'Offline test' } });
         }
@@ -379,7 +381,8 @@ try {
     if (shots) await page.screenshot({ path: join(shots, mode + '-' + room + '.png') });
   }
   // Sample each visible panel from the calibrated eye, including the curved wall.
-  // Only check panel-on-panel obstructions. Furniture and off-center views need visual review.
+  // Also sample opaque furniture and shell blockers in immersive VR. A dock
+  // drawn as a foreground overlay is intentionally exempt from scene depth.
   async function sightlines(mode, room) {
     phase = mode + ' ' + room + ' panel overlap';
     const overlaps = await page.evaluate(async () => {
@@ -388,7 +391,11 @@ try {
         ray = new Raycaster();
       const meshes = [__shq.dock, ...Object.values(__shq.panels)].map((p) => p.mesh).filter((m) => m.visible);
       const visible = (mesh, v) => mesh !== __shq.dock.mesh || __shq.state.tools || v < 0.76;
-      const blocked = {};
+      const blocked = {},
+        solids = [];
+      __shq.rooms.root.traverseVisible((m) => {
+        if (m.isMesh && m.material?.visible && !m.material.transparent && m.material.depthWrite) solids.push(m);
+      });
       for (const mesh of meshes) {
         for (let x = 0; x < 32; x++)
           for (let y = 0; y < 24; y++) {
@@ -401,6 +408,15 @@ try {
             const hit = ray
               .intersectObjects(meshes, false)
               .find((h) => h.object !== mesh && visible(h.object, 1 - h.uv.y))?.object;
+            if (solids.length && x % 3 === 1 && y % 3 === 1) {
+              const foreground = !mesh.material.depthTest && mesh.renderOrder > 0;
+              const obstruction = foreground ? null : ray.intersectObjects(solids, false)[0]?.object;
+              if (obstruction) {
+                const key =
+                  mesh.userData.panel.id + ' behind room ' + (obstruction.name || obstruction.geometry.type);
+                blocked[key] = (blocked[key] || 0) + 1;
+              }
+            }
             if (hit) {
               const key = mesh.userData.panel.id + ' behind ' + hit.userData.panel.id;
               blocked[key] = (blocked[key] || 0) + 1;
@@ -439,7 +455,22 @@ try {
     assert.equal(await page.evaluate(() => __shq.state.focus), null);
     await visiblePanels(panels[room]);
   }
-  async function study() {
+  async function pair(mode, room) {
+    const paired = {
+      invest: ['hero', 'desk'],
+      ops: ['health', 'needs'],
+      sports: ['board', 'sportsdesk'],
+      study: ['deck', 'session'],
+    };
+    await tap('dock', 'pair');
+    assert(await page.evaluate(() => __shq.state.paired && !__shq.state.focus), 'Pair mode');
+    await visiblePanels(paired[room]);
+    await sightlines(mode, room + ' paired');
+    await tap('dock', 'all');
+    assert(await page.evaluate(() => !__shq.state.paired), 'Exit Pair mode');
+    await visiblePanels(panels[room]);
+  }
+  async function study(mode) {
     const before = await page.evaluate(() => __shq.state.study.got.size);
     await tap('deck', 'flip');
     assert.equal(await page.evaluate(() => __shq.state.study.flipped), true, 'Reveal answer');
@@ -457,6 +488,23 @@ try {
     assert.equal(await page.evaluate(() => __shq.state.timer.running), true, 'Start timer');
     await tap('session', 'timer-reset');
     assert.equal(await page.evaluate(() => __shq.state.timer.running), false, 'Reset timer');
+    if (mode === 'vr') {
+      await tap('deck', 'study-courses');
+      await wait(() => ids('deck').some((id) => id === 'course-FP513' || id === 'course-retry'));
+      if (await page.evaluate(() => ids('deck').includes('course-retry'))) fallback('courses');
+      else {
+        await controls('deck', 'course-FP511', 'course-FP512');
+        await tap('deck', 'course-FP513');
+        await tap('deck', 'practice-quiz');
+        for (let i = 0; i < 20 && !(await page.evaluate(() => ids('deck').includes('choice-0'))); i++)
+          await tap('deck', 'read-next');
+        await tap('deck', 'choice-0');
+        await controls('deck', 'quiz-next');
+        await tap('deck', 'courses-home');
+      }
+      await tap('deck', 'quick-cards');
+      await controls('deck', 'study-courses', 'flip');
+    }
   }
   async function archive() {
     // A championship week may contain only one matchup. Exercise the week
@@ -653,6 +701,20 @@ try {
         ),
         'Today must open a current matchup',
       );
+      if (mode === 'vr') {
+        await tap('board', 'compare-teams');
+        await label('board', 'Before this game');
+        await wait(() =>
+          ['away', 'home'].every((side) => ['ok', 'error'].includes(testScores.comparison[side]?.state)),
+        );
+        await frames(1);
+        if (await page.evaluate(() => Object.values(testScores.comparison).some((e) => e.state === 'error'))) {
+          await label('board', 'Schedule unavailable');
+          fallback('comparison');
+        }
+        await tap('board', 'compare-back');
+        await controls('board', 'compare-teams');
+      }
       await tap('league', 'all-today');
     } else {
       await controls('board', 'today-retry');
@@ -757,12 +819,44 @@ try {
     await controls('league', 'sport-nba', 'open-archive');
   }
 
-  async function ops() {
+  async function ops(mode) {
     // Choose an area with actual tasks, independent of today's pass/fail mix.
     const area = await page.evaluate(() => __shq.live.ops.data.areas.slice(0, 6).findIndex((a) => a.tasks.length));
     assert(area >= 0, 'Need an Operations area with tasks');
     await tap('health', 'area-' + area);
     await tap('health', 'task-0');
+    if (mode === 'vr') {
+      await tap('health', 'task-pin');
+      await label('health', 'Unpin');
+      await tap('health', 'task-review');
+      await label('health', 'Undo review');
+      await tap('health', 'task-review');
+      await tap('health', 'task-back');
+      await tap('health', 'tasks-back');
+      await tap('health', 'watchlist');
+      await tap('health', 'task-0');
+      await label('health', 'Unpin');
+      await tap('health', 'task-pin');
+      if (await page.evaluate(() => __shq.live.ops.data.needs.length)) {
+        await tap('needs', 'item-0');
+        await tap('needs', 'item-pin');
+        await tap('needs', 'queue-back');
+        await tap('needs', 'queue-pinned');
+        await tap('needs', 'item-0');
+        await label('needs', 'Unpin');
+        await tap('needs', 'item-pin');
+        await tap('needs', 'queue-back');
+        await label('needs', 'No pinned actions');
+        await tap('needs', 'queue-needs');
+      }
+      await tap('today', 'projects');
+      if (await page.evaluate(() => __shq.live.ops.data.projects?.length)) {
+        await tap('today', 'project-0');
+        await controls('today', 'project-source');
+        await tap('today', 'project-back');
+      } else await label('today', 'Project notes unavailable');
+      await tap('today', 'rooms');
+    }
     await tap('health', 'task-back');
     await tap('health', 'tasks-back');
     assert(
@@ -770,7 +864,7 @@ try {
       'Return to Operations overview',
     );
   }
-  async function invest() {
+  async function invest(mode) {
     const row = await page.evaluate(
       () =>
         __shq.panels.agentic.regions.find(
@@ -782,6 +876,16 @@ try {
     const sel = await page.evaluate(() => __shq.state.sel);
     assert.equal(sel.kind, 'agentic');
     assert.equal(sel.id, row.slice(row.indexOf('-') + 1), 'Selected investment');
+    await tap('agentic', 'open-allocation');
+    await controls('hero', 'sector-0');
+    if (mode === 'vr') {
+      await tap('hero', 'sector-0');
+      await tap('hero', 'sector-back');
+    }
+    await tap('apex', 'open-paper-results');
+    await label('hero', 'paper');
+    await tap('hero', 'back-stock');
+    await label('hero', sel.id);
   }
   const exercise = { study, sports, ops, invest };
   const pose = () => page.evaluate(() => __shq.panels.agentic.mesh.position.toArray());
@@ -797,6 +901,7 @@ try {
       await measure(mode, room);
       await sightlines(mode, room);
       await focus(mode, room);
+      await pair(mode, room);
       await exercise[room](mode);
       console.log('PASS', mode, room, 'focus and controls');
     }
@@ -815,6 +920,9 @@ try {
     saved[mode] = await pose();
     assert(distance(before, saved[mode]) > 0.02, 'Panel did not move');
     await tap('dock', 'layout');
+    await tap('dock', 'hand');
+    await sightlines(mode, 'left dock with layout controls');
+    await tap('dock', 'hand');
     await tap('dock', 'reset');
     assert(distance(await pose(), before) < 0.005, 'Reset did not restore the starting position');
     await tap('dock', 'undo');

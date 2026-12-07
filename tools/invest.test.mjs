@@ -146,3 +146,59 @@ test('list pages survive tab changes and clamp when a refreshed list shrinks', (
   assert.ok(draw('apex').has('radar-S0'));
   assert.equal(draw('apex').has('apex-prev'), false);
 });
+
+test('allocation wall drills into a sector and returns to the stock with linked desk', () => {
+  const { draw, state } = setup();
+  const names = live.agentic.data.names;
+  names[0].sector = 'Services';
+  names.push({ ...names[0], ticker: 'BBB', weightPct: 8 });
+  draw('agentic').tap('open-allocation');
+  assert.match(draw('hero').text, /20.0%/);
+  draw('hero').tap('sector-0');
+  assert.ok(draw('hero').has('member-BBB'));
+  assert.match(draw('desk').text, /Services/);
+  draw('hero').tap('sector-back');
+  draw('hero').tap('sector-0');
+  draw('desk').tap('largest-BBB');
+  assert.equal(state.sel.id, 'BBB');
+  assert.match(draw('hero').text, /BBB/);
+  assert.match(draw('desk').text, /BBB/);
+  draw('hero').tap('open-allocation');
+  draw('hero').tap('back-stock');
+  assert.equal(state.sel.id, 'BBB');
+});
+test('paper wall uses matched five-session grades and opens the precise batch', () => {
+  const { draw, state } = setup();
+  live.paper.data.positions = [
+    { sym: 'AAA', cohort: '2025-04-01', mark: { horizon: 5, ret: 4, spyRet: 2, alpha: 2 } },
+    { sym: 'AAA', cohort: '2025-04-08', mark: { horizon: 5, ret: -2, spyRet: 1, alpha: -3 } },
+    { sym: 'CCC', cohort: '2025-04-08', mark: null },
+  ];
+  draw('apex').tap('open-paper-results');
+  const view = draw('hero');
+  assert.match(view.text, /1 \/ 2/);
+  assert.match(view.text, /−0.5 pts/);
+  assert.ok(!view.has('grade-2'));
+  view.tap('grade-1');
+  assert.deepEqual(state.sel, { kind: 'pos', id: 'AAA', cohort: '2025-04-08' });
+});
+test('no inferred cash, grades or private balances for missing or partial sources', async () => {
+  const { allocation, paperGrades } = await import('../src/investsummary.js');
+  const a = allocation([
+    { ticker: 'A', weightPct: 4 },
+    { ticker: 'B', weightPct: 0 },
+    { ticker: 'C', weightPct: null },
+    { ticker: 'A', weightPct: 5 },
+  ]);
+  assert.equal(a.total, 4);
+  assert.equal(a.invalid, 2);
+  assert.equal(a.sectors.length, 1);
+  assert.equal(a.sectors[0].sector, 'Unclassified');
+  assert.equal(paperGrades([{ mark: { horizon: 5, ret: 2, spyRet: null, alpha: 2 } }]).edge, null);
+  const { draw } = setup();
+  draw('apex').tap('open-paper-results');
+  assert.match(draw('hero').text, /No matched grades/);
+  assert.ok(draw('desk').has('account-performance'));
+  draw('agentic').tap('agentic-tab-private');
+  assert.ok(draw('agentic').has('account-performance'));
+});

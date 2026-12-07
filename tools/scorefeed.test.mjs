@@ -234,9 +234,7 @@ test('team and standings endpoints use separate paths and reject invalid input',
   const paths = [];
   t.mock.method(globalThis, 'fetch', (url) => {
     paths.push(new URL(url).pathname);
-    return response(
-      url.endsWith('/standings') ? { children: [] } : { team: { abbreviation: 'PHI' }, events: [] },
-    );
+    return response(url.endsWith('/standings') ? { children: [] } : { team: { abbreviation: 'PHI' }, events: [] });
   });
   await s.loadTeam('nfl', 'phi');
   await s.loadTeam('nfl', 21);
@@ -336,4 +334,31 @@ test('unknown college ranks remain hidden and full standings stay available', as
     assert.deepEqual(e.data.games, []);
     assert.equal(e.data.unverified, 1);
   }
+});
+
+import { teamForm, comparisonKey } from '../src/scorefeed.js';
+test('comparison uses only same-season qualifying finals before the selected game, from either side', () => {
+  const g = { id: '9', season: 2026, awayId: '1', homeId: '2', date: '2026-12-10', awayRank: 5 };
+  const a = { ...g, id: '1', date: '2026-12-01', status: 'Final', awayScore: 0, homeScore: 4, home: 'B' };
+  const b = { ...a, id: '2', date: '2026-12-02', homeId: '1', awayId: '3', homeScore: 12, awayScore: 2 };
+  const s = teamForm('cfb', g, 'away', [
+    b,
+    a,
+    ...[
+      { season: 2025 },
+      { awayRank: null },
+      { status: 'Live' },
+      { homeScore: null },
+      { date: g.date },
+      { id: g.id },
+    ].map((v) => ({ ...a, ...v })),
+  ]);
+  assert.deepEqual(
+    s.last.map((r) => r.margin),
+    [-4, 10],
+  );
+  assert.equal(s.margin, 3);
+  assert.equal(s.meeting.opponent, 'B');
+  assert.equal(s.scored, 6);
+  assert.equal(comparisonKey(g, 'away'), '1?season=2026');
 });

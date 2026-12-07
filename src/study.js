@@ -1,5 +1,6 @@
 // FP513 progress lives on this device. Missed review filters the same queue,
 // so a grade counts once whether it came from the full deck or a retry.
+import { courses, loadBank, restorePractice, roundFor } from './studybank.js';
 import { CARDS } from './content.js';
 
 const ids = () => CARDS.map((_, i) => i);
@@ -56,10 +57,11 @@ export function restoreStudy(saved, now = Date.now()) {
     timer.running = running && timer.left > 0;
     timer.endAt = timer.running ? now + timer.left * 1000 : 0;
   }
+  study.practice = restorePractice(saved?.practice);
   return { study, timer };
 }
 export function serializeStudy({ study, timer }) {
-  return { ...snapshot(study), undo: study.undo || null, timer: { ...timer } };
+  return { ...snapshot(study), undo: study.undo || null, practice: study.practice, timer: { ...timer } };
 }
 
 function grade(s, learned) {
@@ -165,7 +167,9 @@ export function makeStudy({ state, act }) {
     fn();
     act.redrawZone();
   };
+  const lab = makeLab(state.study.practice, act);
   function deck(c, p) {
+    if (lab.active()) return lab.draw(c, p);
     const s = state.study,
       card = current(s),
       n = CARDS.length,
@@ -176,8 +180,8 @@ export function makeStudy({ state, act }) {
         s.review = review;
       });
     label(c, 'FP513', 44, 117, 57, cyan, 'left', 700);
-    label(c, 'Investment planning', 247, 120, 37);
-    label(c, s.got.size + ' / ' + n + ' learned', 1056, 120, 38, dim, 'right');
+    button(p, 'study-courses', 239, 83, 440, 78, 'FP511–513 courses  ›', lab.open, mint, 33);
+    label(c, s.got.size + ' / ' + n + ' learned', 1056, 120, 34, dim, 'right');
     const pitch = 1018 / n;
     for (let i = 0; i < n; i++) {
       const color = i < s.got.size ? mint : i < s.got.size + s.missed.size ? amber : '#334358';
@@ -368,4 +372,413 @@ export function makeStudy({ state, act }) {
     button(p, 'open-cfp', 44, 734, 812, 80, 'Open CFP Study Lab ↗', () => act.openApp('cfp'));
   }
   return { deck, session };
+}
+
+// Public course material is loaded only when requested. The local saved record
+// holds stable item IDs and answers by index, never the downloaded text.
+function makeLab(progress, act) {
+  let view = 'quick',
+    bank = null,
+    loading = false,
+    page = 0,
+    flipped = false,
+    notice = '';
+  const redraw = () => act.redrawZone();
+  const go = (next) => {
+    view = next;
+    page = 0;
+    flipped = false;
+    redraw();
+  };
+  const open = async () => {
+    if (bank || loading) return go('home');
+    loading = true;
+    go('home');
+    try {
+      bank = await loadBank();
+      if (progress.round?.ids.some((id) => !bank.byId.has(id))) {
+        progress.round = null;
+        notice = 'Some questions changed. Start a new round.';
+      }
+    } catch {
+      bank = null;
+    } finally {
+      loading = false;
+      if (view !== 'quick') redraw();
+    }
+  };
+  const date = (v) =>
+    Number.isFinite(Date.parse(v))
+      ? new Date(v).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+      : 'unknown';
+  const letters = 'ABCD';
+  function draw(c, p) {
+    const b = (id, x, y, w, title, run, color, size = 35) => button(p, id, x, y, w, 87, title, run, color, size);
+    const fit = (s, x, y, w, n = 36, color = ink, align = 'left') => {
+      c.font = '500 ' + n + 'px ' + font;
+      if (c.measureText(s).width > w) {
+        while (s.length && c.measureText(s + '…').width > w) s = s.slice(0, -1);
+        s += '…';
+      }
+      label(c, s, x, y, n, color, align);
+    };
+    const paginate = (count) => {
+      page = Math.max(0, Math.min(page, count - 1));
+      if (count <= 1) return;
+      b(
+        'read-prev',
+        44,
+        770,
+        312,
+        '‹ Previous',
+        page
+          ? () => {
+              page--;
+              redraw();
+            }
+          : null,
+      );
+      fit(page + 1 + ' / ' + count, 550, 813, 300, 36, dim, 'center');
+      b(
+        'read-next',
+        744,
+        770,
+        312,
+        'Read more ›',
+        page + 1 < count
+          ? () => {
+              page++;
+              redraw();
+            }
+          : null,
+      );
+    };
+    const body = (paragraphs) => {
+      c.font = '500 39px ' + font;
+      const lines = [];
+      let optionsAt = -1;
+      for (const text of paragraphs) {
+        if (/^A  ·/.test(text)) optionsAt = lines.length;
+        let line = '';
+        for (let word of text.split(/\s+/)) {
+          if (line && c.measureText(line + ' ' + word).width > 928) {
+            lines.push(line);
+            line = '';
+          }
+          while (c.measureText(word).width > 928) {
+            let i = 1;
+            while (c.measureText(word.slice(0, i + 1)).width <= 928) i++;
+            lines.push(word.slice(0, i));
+            word = word.slice(i);
+          }
+          line += (line ? ' ' : '') + word;
+        }
+        if (line) lines.push(line);
+      }
+      const per = 9;
+      // Keep all choices together whenever they fit on one page.
+      if (optionsAt > 0 && lines.length - optionsAt <= per && (optionsAt % per) + lines.length - optionsAt > per) {
+        lines.splice(optionsAt, 0, ...Array(per - (optionsAt % per)).fill(''));
+      }
+      paginate(Math.ceil(lines.length / per));
+      box(c, 44, 252, 1012, 494, '#17293d');
+      lines
+        .slice(page * per, (page + 1) * per)
+        .forEach((s, i) => label(c, s, 84, 286 + 52 * i, 39, /^[A-D] ·/.test(s) ? cyan : ink));
+      return page + 1 >= Math.ceil(lines.length / per);
+    };
+    b('quick-cards', 44, 86, 292, '‹ Quick cards', () => go('quick'), null, 32);
+    if (view !== 'home') b('courses-home', 354, 86, 304, 'Courses', () => go('home'), null, 32);
+    fit(view === 'home' ? 'CFP Study Lab' : progress.course, 1056, 129, 380, 44, cyan, 'right');
+    if (!bank) {
+      fit(loading ? 'Loading courses…' : 'Courses unavailable', 550, 435, 959, 54, ink, 'center');
+      fit('Quick cards and the timer still work in this room.', 550, 535, 971, 36, dim, 'center');
+      if (!loading) b('course-retry', 275, 630, 550, 'Try again', open, cyan);
+      return;
+    }
+    const all = [...bank.byId.values()],
+      r = progress.round;
+    const accuracy = (r) => r.picks.filter((n, i) => n === bank.byId.get(r.ids[i]).correct).length;
+    if (view === 'home') {
+      b(
+        'course-refresh',
+        354,
+        86,
+        304,
+        'Refresh',
+        () => {
+          bank = null;
+          notice = '';
+          return open();
+        },
+        null,
+        32,
+      );
+      fit('Choose a course', 44, 231, 960, 45);
+      Object.entries(courses).forEach(([id, title], i) => {
+        const items = all.filter((x) => x.course === id),
+          cards = items.filter((x) => x.type === 'cards').length;
+        const y = 281 + i * 150,
+          buttonID = 'course-' + id;
+        box(c, 44, y, 1012, 131, p.isHovered(buttonID) ? hot : muted);
+        fit(id, 69, y + 47, 158, 39, cyan);
+        fit(title, 246, y + 47, 713, 40);
+        const right = items.filter((x) => progress.grades[x.id] === 1).length;
+        fit(
+          cards + ' cards   ·   ' + (items.length - cards) + ' questions   ·   ' + right + ' correct or learned',
+          69,
+          y + 99,
+          914,
+          31,
+          dim,
+        );
+        fit('›', 997, y + 65, 47, 55, mint);
+        if (items.length)
+          p.region(buttonID, 44, y, 1012, 131, () => {
+            progress.course = id;
+            progress.module = -1;
+            go('course');
+          });
+      });
+      if (r)
+        b(
+          'resume-practice',
+          44,
+          739,
+          1012,
+          'Resume ' + bank.byId.get(r.ids[0]).course + '   ·   ' + r.picks.length + ' / ' + r.ids.length,
+          () => {
+            progress.course = bank.byId.get(r.ids[0]).course;
+            progress.module = -1;
+            go('round');
+          },
+          mint,
+        );
+      else fit('FP514–518 have no published decks yet.', 44, 783, 970, 34, dim);
+      fit(
+        'Study Lab   ·   Updated ' + date(bank.published) + '   ·   Checked ' + date(bank.checked),
+        44,
+        886,
+        1009,
+        31,
+        dim,
+      );
+      fit(
+        notice ||
+          (bank.omitted
+            ? bank.omitted + ' incomplete items omitted.'
+            : 'Progress stays here. Study Lab keeps separate records.'),
+        44,
+        950,
+        1009,
+        29,
+        amber,
+      );
+      return;
+    }
+    const courseRows = all.filter((x) => x.course === progress.course),
+      names = bank.groups[progress.course].names;
+    const filtered = courseRows.filter((x) => progress.module === -1 || x.module === progress.module);
+    if (view === 'modules') {
+      const options = [[-1, 'All modules'], ...names, [0, 'Other topics']].filter(
+        ([n]) => n === -1 || courseRows.some((x) => x.module === n),
+      );
+      paginate(Math.ceil(options.length / 5));
+      options.slice(page * 5, page * 5 + 5).forEach(([n, t], i) => {
+        const title = (n > 0 ? n + '   ' : '') + t;
+        const y = 224 + 106 * i;
+        button(
+          p,
+          'module-' + n,
+          44,
+          y,
+          1012,
+          88,
+          '',
+          () => {
+            progress.module = n;
+            go('course');
+          },
+          null,
+        );
+        fit(title, 75, y + 44, 946, 34, n === progress.module ? cyan : ink);
+      });
+      b('module-back', 44, 890, 1012, 'Back', () => go('course'));
+      return;
+    }
+    function start(items, missed) {
+      progress.round = roundFor(items, progress, missed);
+      notice = '';
+      go('round');
+    }
+    if (view === 'course') {
+      fit(courses[progress.course], 44, 228, 1012, 43);
+      b('choose-module', 44, 275, 1012, '', () => go('modules'));
+      fit(
+        (progress.module === -1 ? 'All modules' : names.get(progress.module) || 'Other topics') + '   ›',
+        71,
+        319,
+        955,
+        34,
+        cyan,
+      );
+      fit('Round length', 44, 428, 287, 34, dim);
+      [10, 25, 50].forEach((n, i) =>
+        b(
+          'size-' + n,
+          343 + 245 * i,
+          383,
+          223,
+          '' + n,
+          () => {
+            progress.size = n;
+            redraw();
+          },
+          progress.size === n ? cyan : null,
+        ),
+      );
+      for (const [i, type] of ['cards', 'quiz'].entries()) {
+        const rows = filtered.filter((x) => x.type === type),
+          miss = rows.filter((x) => progress.grades[x.id] === 0).length;
+        const right = rows.filter((x) => progress.grades[x.id] === 1).length;
+        const x = 44 + 517 * i;
+        fit(type === 'cards' ? 'Flashcards' : 'Practice quiz', x, 532, 490, 40);
+        fit(right + ' / ' + rows.length + (i ? ' correct' : ' learned'), x, 591, 491, 35, dim);
+        box(c, x, 628, 495, 15, muted, 6);
+        if (right) box(c, x, 628, (495 * right) / rows.length, 15, mint, 6);
+        b(
+          'practice-' + type,
+          x,
+          679,
+          495,
+          'Start ' + Math.min(progress.size, rows.length),
+          rows.length ? () => start(rows, false) : null,
+          rows.length ? mint : null,
+        );
+        b('retry-' + type, x, 785, 495, 'Missed   ·   ' + miss, miss ? () => start(rows, true) : null);
+      }
+      fit(
+        r
+          ? 'A new round replaces the current round. Saved grades stay.'
+          : 'New items come first. Use Missed to retry earlier mistakes.',
+        44,
+        951,
+        1012,
+        31,
+        dim,
+      );
+      return;
+    }
+    const quiz = bank.byId.get(r.ids[0]).type === 'quiz';
+    const i = r.picks.length - (r.feedback ? 1 : 0),
+      item = bank.byId.get(r.ids[i]);
+    const next = () => {
+      r.feedback = false;
+      go('round');
+    };
+    const answer = (n) => {
+      if (r.picks.length !== i || r.feedback) return;
+      r.picks.push(n);
+      progress.grades[item.id] = Number(quiz ? n === item.correct : n === 1);
+      r.feedback = quiz;
+      go('round');
+    };
+    if (!item) {
+      const right = quiz ? accuracy(r) : r.picks.filter(Boolean).length;
+      const missed = r.ids.filter((id) => !progress.grades[id]).map((id) => bank.byId.get(id));
+      fit('Round complete', 550, 268, 976, 51, ink, 'center');
+      fit(right + ' / ' + r.ids.length + (quiz ? ' correct' : ' learned'), 550, 399, 980, 72, mint, 'center');
+      box(c, 94, 478, 912, 37, muted);
+      if (right) box(c, 94, 478, (912 * right) / r.ids.length, 37, mint);
+      fit(
+        quiz ? 'Practice score for this round only' : 'Self-graded flashcards',
+        550,
+        576,
+        960,
+        35,
+        dim,
+        'center',
+      );
+      if (missed.length) {
+        const topics = new Map();
+        for (const row of missed) topics.set(row.topic, (topics.get(row.topic) || 0) + 1);
+        const [topic, count] = [...topics].sort((a, b) => b[1] - a[1])[0];
+        fit('Review ' + topic + '   ·   ' + count + ' missed', 550, 628, 984, 32, amber, 'center');
+      }
+      b(
+        'retry-round',
+        44,
+        682,
+        1012,
+        'Retry missed   ·   ' + missed.length,
+        missed.length ? () => start(missed, false) : null,
+        missed.length ? amber : null,
+      );
+      b(
+        'finish-round',
+        44,
+        804,
+        1012,
+        'Choose another round',
+        () => {
+          progress.round = null;
+          go('course');
+        },
+        cyan,
+      );
+      return;
+    }
+    fit(i + 1 + ' / ' + r.ids.length + '   ·   ' + item.topic, 44, 213, 1012, 33, dim);
+    if (quiz && r.feedback) {
+      const selected = r.picks[i],
+        correct = item.correct;
+      body([
+        selected === correct
+          ? 'Correct'
+          : 'You chose ' + letters[selected] + '. The answer is ' + letters[correct] + '.',
+        letters[correct] + '  ·  ' + item.options[correct],
+        item.answer,
+      ]);
+      b('quiz-next', 44, 894, 1012, i + 1 === r.ids.length ? 'View score' : 'Next question', next, cyan);
+    } else if (quiz) {
+      if (body([item.prompt, ...item.options.map((s, i) => letters[i] + '  ·  ' + s)])) {
+        letters
+          .split('')
+          .forEach((letter, n) => b('choice-' + n, 44 + n * 258, 894, 238, letter, () => answer(n), cyan, 42));
+      } else
+        b(
+          'read-prompt',
+          44,
+          894,
+          1012,
+          'Continue reading',
+          () => {
+            page++;
+            redraw();
+          },
+          cyan,
+        );
+    } else {
+      body([flipped ? 'Answer' : 'Question', flipped ? item.answer : item.prompt]);
+      if (!flipped)
+        b(
+          'course-reveal',
+          44,
+          894,
+          1012,
+          'Show answer',
+          () => {
+            flipped = true;
+            page = 0;
+            redraw();
+          },
+          cyan,
+        );
+      else {
+        b('course-again', 44, 894, 495, 'Again', () => answer(0), amber);
+        b('course-got', 561, 894, 495, 'Got it', () => answer(1), mint);
+      }
+    }
+  }
+  return { active: () => view !== 'quick', open, draw };
 }

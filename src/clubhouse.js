@@ -4,7 +4,7 @@ import { C, text, roundRect } from './panel.js';
 import { live, isStale, stamp } from './live.js';
 import { scorefeed, todayET } from './scorefeed.js';
 import { gameTime } from './slate.js';
-import { archive, standings, savedMatchup, savedPicks } from './clubdata.js';
+import { archive, standings, savedLeague, fantasyWeek, savedPicks } from './clubdata.js';
 
 const historyURL = 'https://mcdermottj639.github.io/League-History/';
 const hub = 'https://mcdermottj639.github.io/Sports-Hub/#/';
@@ -90,7 +90,8 @@ export function makeClubhouse({ state, act, selection }) {
     season = 0,
     page = 0,
     team = null;
-  let matchup = null,
+  let privateTab = 'score',
+    matchup = null,
     weeks = null,
     pickWeek = 0,
     attempted = false;
@@ -102,6 +103,7 @@ export function makeClubhouse({ state, act, selection }) {
   const go = (title, url) => () => act.openLink(title, url);
   function forget() {
     matchup = null;
+    privateTab = 'score';
     weeks = null;
     attempted = false;
     pickWeek = 0;
@@ -147,10 +149,11 @@ export function makeClubhouse({ state, act, selection }) {
     // Never enumerate storage, read session keys, send data or write a copy.
     attempted = true;
     try {
-      if (kind === 'match') matchup = savedMatchup(JSON.parse(localStorage.getItem('sportshub:league:football')));
+      if (kind === 'match') matchup = savedLeague(JSON.parse(localStorage.getItem('sportshub:league:football')));
       else weeks = savedPicks(JSON.parse(localStorage.getItem('sportshub:pickem')));
     } catch {
       matchup = null;
+      privateTab = 'score';
       weeks = null;
     }
     page = 0;
@@ -214,11 +217,11 @@ export function makeClubhouse({ state, act, selection }) {
       label(
         c,
         fantasy
-          ? 'Show my saved Sports Hub matchup scores and date.'
+          ? 'Show saved scores, starter names, stats and team standings.'
           : 'Show my saved Sports Hub picks, lines and key games.',
         550,
         495,
-        35,
+        30,
         soft,
         'center',
       );
@@ -230,7 +233,7 @@ export function makeClubhouse({ state, act, selection }) {
         280,
         656,
         540,
-        attempted ? 'Read again' : 'Read saved ' + (fantasy ? 'scores' : 'picks'),
+        attempted ? 'Read again' : 'Read saved ' + (fantasy ? 'league' : 'picks'),
         change(() => readDevice(kind)),
       );
     }
@@ -239,7 +242,7 @@ export function makeClubhouse({ state, act, selection }) {
       [
         ['published', 'Standings'],
         ['archive', 'Past seasons'],
-        ['device', 'My score'],
+        ['device', 'My league'],
       ].forEach(([id, name], i) =>
         button(
           'club-' + id,
@@ -256,37 +259,154 @@ export function makeClubhouse({ state, act, selection }) {
       button('open-history', 728, 815, 328, 'League History', go('League History', historyURL));
       if (mode === 'device') {
         if (!matchup) return consent('match');
-        const { at, mine, other } = matchup;
-        label(c, 'Device copy · ' + date(at) + (Date.now() - at > 86400000 ? ' · Stale' : ''), 44, 424, 38, gold);
-        metric(44, 'Your score', fmt(mine), ice);
-        metric(386, 'Opponent', fmt(other), C.ink);
-        metric(728, 'Difference', signed(mine - other), mine >= other ? mint : gold);
+        const { at, mine, other, own, league } = matchup;
+        const when = privateTab === 'table' && league ? league.at : at;
+        const stale =
+          fantasyWeek(when) !== fantasyWeek(Date.now())
+            ? 'Earlier week'
+            : Date.now() - when > 86400000
+              ? 'Stale'
+              : 'Saved';
+        const checked = new Date(when).toLocaleString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          hour: 'numeric',
+          minute: '2-digit',
+          timeZone: 'America/New_York',
+        });
         label(
           c,
-          mine === 0 && other === 0
-            ? 'No points recorded. Check kickoff in Sports Hub.'
-            : 'Saved scores only. Open Matchup for updates.',
+          stale +
+            ' · ' +
+            checked +
+            ' ET' +
+            (privateTab === 'table' && league?.carried ? ' · Carried forward' : ''),
           44,
-          683,
-          35,
-          soft,
+          393,
+          32,
+          gold,
+        );
+        [
+          ['score', 'Matchup'],
+          ['starts', 'Starters'],
+          ['table', 'League table'],
+        ].forEach(([id, title], i) =>
+          button(
+            'saved-' + id,
+            44 + i * 342,
+            415,
+            328,
+            title,
+            change(() => {
+              privateTab = id;
+              page = 0;
+            }),
+            privateTab === id,
+          ),
         );
         button(
           'hide-score',
           44,
-          713,
-          488,
-          'Hide scores',
+          716,
+          254,
+          'Hide',
           change(() => show('published')),
         );
         button(
           'reload-score',
-          562,
-          713,
-          494,
+          806,
+          716,
+          250,
           'Read again',
           change(() => readDevice('match')),
         );
+        if (privateTab === 'score') {
+          const max = Math.max(1, mine, other);
+          [mine, other].forEach((v, i) => {
+            const y = 546 + i * 67,
+              color = i ? mint : ice;
+            label(c, i ? 'Opponent' : 'You', 44, y, 36, color, 'left', 210);
+            box(c, 267, y - 23, 535, 18, '#294057');
+            if (v > 0) box(c, 267, y - 23, (535 * v) / max, 18, color);
+            label(c, String(v), 1056, y, 43, color, 'right', 235);
+          });
+          label(
+            c,
+            mine === 0 && other === 0
+              ? 'Both scores are zero in this copy. Check kickoff in Sports Hub.'
+              : mine === other
+                ? 'Tied in this copy'
+                : (mine > other ? 'Ahead by ' : 'Behind by ') +
+                  Math.abs(mine - other).toFixed(2) +
+                  ' in this copy',
+            44,
+            680,
+            35,
+            soft,
+          );
+          return;
+        }
+        const table = privateTab === 'table';
+        const rows = table
+          ? league?.rows || []
+          : [
+              ...own.map((p) => ({ ...p, side: 'You' })),
+              ...matchup.opponentStarters.map((p) => ({ ...p, side: 'Opponent' })),
+            ];
+        if (!rows.length) {
+          label(
+            c,
+            'No saved ' + (table ? 'league table' : 'starters') + ' available.',
+            550,
+            595,
+            41,
+            C.ink,
+            'center',
+          );
+          label(c, 'Refresh Sports Hub, then choose Read again.', 550, 654, 32, soft, 'center');
+          return;
+        }
+        const total = Math.ceil(rows.length / 3);
+        page = Math.min(page, total - 1);
+        if (page)
+          button(
+            'saved-prev',
+            311,
+            716,
+            172,
+            '‹ Prev',
+            change(() => page--),
+          );
+        if (page + 1 < total)
+          button(
+            'saved-next',
+            623,
+            716,
+            170,
+            'Next ›',
+            change(() => page++),
+          );
+        label(c, page + 1 + '/' + total, 553, 766, 29, soft, 'center', 126);
+        label(c, table ? 'Sorted by wins, then points' : 'Side   /   Position and starter', 44, 540, 30, soft);
+        label(c, table ? 'Record' : 'Points', 795, 540, 30, soft, 'right');
+        label(c, table ? 'Points for' : 'Projection', 1056, 540, 30, soft, 'right');
+        rows.slice(page * 3, page * 3 + 3).forEach((t, i) => {
+          const y = 592 + i * 49;
+          label(
+            c,
+            table
+              ? page * 3 + i + 1 + '   ' + (t.mine ? 'You · ' : t.opponent ? 'Opponent · ' : '') + t.name
+              : t.side + '   /   ' + t.position + '   ' + t.name,
+            44,
+            y,
+            33,
+            table ? (t.mine ? ice : t.opponent ? mint : C.ink) : t.side === 'You' ? ice : mint,
+            'left',
+            555,
+          );
+          label(c, table ? record(t) : fmt(t.points), 795, y, 34, C.ink, 'right', 176);
+          label(c, fmt(table ? t.pf : t.projection), 1056, y, 34, C.ink, 'right', 222);
+        });
         return;
       }
       const past = mode === 'archive',

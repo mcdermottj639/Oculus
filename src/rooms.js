@@ -145,12 +145,20 @@ export async function buildRooms(renderer) {
   }
   setZone('invest');
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  // A moving strip behind enlarged screens leaves distracting fragments at
+  // their edges. Restore it at the same scroll position on return to Room.
+  let reading = false;
+  function setReading(on) {
+    reading = on;
+    for (const ticker of Object.values(real?.tickers || {})) ticker.group.visible = !on;
+  }
   function tick(dt) {
-    if (root.visible && !reducedMotion) tickers?.[current]?.advance(dt);
+    if (root.visible && !reading && !reducedMotion) tickers?.[current]?.advance(dt);
   }
   return {
     root,
     setZone,
+    setReading,
     tick,
     setTicker,
     setSportsTicker,

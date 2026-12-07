@@ -16,6 +16,12 @@ See DECISIONS.md for Jack’s latest direction. Skyline is the shared environmen
 - `src/views.js` connects the panels. See `operations.js`, `sports.js`, `football.js` and `study.js` for room behavior. `src/content.js` holds app links and the FP513 study cards.
 - `src/main.js` is the scene, input (controllers, hand pinch, mouse), screen placement and focus, modes and the headset test log.
 
+## Reading views and sources
+- `src/framing.js` defines Pair and the browser preview. Test both dock sides, focus, Pair and Room. A temporary reading layout never overwrites a moved panel.
+- `investsummary.js` separates planned allocation from graded paper comparisons. Private account performance opens in Portfolio. `opstracking.js` keeps review marks separate from published job status.
+- `studybank.js` reads the public Study Lab on demand. Preserve the original quick deck, missed review, practice progress and timer when changing storage.
+- Never upload device fantasy data, marks, grades or account records. Existing source apps remain responsible for edits, submissions, sign-in and scheduler changes.
+
 ## Records
 - `DECISIONS.md` holds architecture and security decisions. Add to it when one is made.
 - Bump `BUILD_BASE` in `src/main.js` on every release; test rows record it.
