@@ -296,14 +296,23 @@ export async function buildPenthouse(renderer) {
     areas[id] = { base, lift };
   }
   const { lift, base: invest } = areas.invest;
+  function makeTicker(parent, radius, y, accent) {
+    rail(parent, dark, radius + 0.012, 0.224, y, MEDIA.span + 0.014);
+    rail(parent, accent, radius + 0.004, 0.005, y + 0.11);
+    const labelSpan = MEDIA.span * MEDIA.labelFraction;
+    const label = rail(parent, flat('#101723'), radius, MEDIA.tickerHeight, y, labelSpan);
+    label.rotation.y = (MEDIA.span - labelSpan) / 2;
+    const strip = rail(parent, flat('#101723'), radius, MEDIA.tickerHeight, y, MEDIA.span - labelSpan);
+    strip.rotation.y = -labelSpan / 2;
+    return { label, strip, aspect: (radius * MEDIA.span) / MEDIA.tickerHeight };
+  }
   const tickerY = MEDIA.y + (MEDIA.span * R * 740) / 2200 / 2 + 0.147;
-  rail(lift, dark, R + 0.012, 0.224, tickerY, MEDIA.span + 0.014);
-  rail(lift, lamp, R + 0.004, 0.005, tickerY + 0.11);
-  const labelSpan = MEDIA.span * MEDIA.labelFraction;
-  const tickerLabel = rail(lift, flat('#101723'), R, MEDIA.tickerHeight, tickerY, labelSpan);
-  tickerLabel.rotation.y = (MEDIA.span - labelSpan) / 2;
-  const ticker = rail(lift, flat('#101723'), R, MEDIA.tickerHeight, tickerY, MEDIA.span - labelSpan);
-  ticker.rotation.y = -labelSpan / 2;
+  const tickers = {
+    invest: makeTicker(lift, R, tickerY, lamp),
+    // Slightly nearer than the scoreboard. This clears both its upper edge
+    // and the ceiling throughout the full 0.8–2.2 m recenter range.
+    sports: makeTicker(areas.sports.lift, 3.02, 3.17, flat('#92dec6')),
+  };
   const legs = [];
   for (const x of [-1.04, 1.04]) {
     legs.push([slab(invest, wood, 0.18, 1, 0.84, x, 0, deskZ), 0.69]);
@@ -416,7 +425,7 @@ export async function buildPenthouse(renderer) {
   for (const x of [-0.65, 0.65]) slab(sports, metal, 0.095, 0.35, 0.61, x, 0.175, -1.52);
   pool(sports, 0, 0.01, -1.52, 2.54, 1.22, 0, 0.88);
   pool(sports, 0, 0.012, -2.1, 2.5, 0.7, '#79ffc9', 0.15);
-  for (const x of [-2.13, 2.13]) place(sports, 'modern_arm_chair_01', x, 0, -0.32, Math.PI + Math.sign(x) * 0.6);
+  for (const x of [-2.13, 2.13]) place(sports, 'modern_arm_chair_01', x, 0, 0.03, Math.PI + Math.sign(x) * 0.6);
   // A narrow strip under the table echoes the scoreboard.
   slab(sports, flat('#92dec6'), 1.42, 0.008, 0.012, 0, 0.33, -1.155);
   batchStatic(sports);
@@ -505,8 +514,7 @@ export async function buildPenthouse(renderer) {
   return {
     group: g,
     env,
-    ticker,
-    tickerLabel,
+    tickers,
     setEyeHeight,
     setWorkspace,
     get furniture() {
