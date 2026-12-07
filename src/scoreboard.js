@@ -1,7 +1,17 @@
 // ESPN daily boards, team schedules and standings. The score wall and research
 // desk read the same game. The separate NFL archive keeps its own selection.
-import { C, text, roundRect } from './panel.js?v=e8d327f';
-import { scorefeed, loadBoard, loadStandings, loadTeam, todayET, shiftDate } from './scorefeed.js?v=e8d327f';
+import { C, text, roundRect } from './panel.js?v=8fdcee1';
+import {
+  comparisonKey,
+  loadComparison,
+  teamForm,
+  scorefeed,
+  loadBoard,
+  loadStandings,
+  loadTeam,
+  todayET,
+  shiftDate,
+} from './scorefeed.js?v=8fdcee1';
 
 const names = { nfl: 'NFL', mlb: 'MLB', nba: 'NBA', cfb: 'College football', cbb: 'College basketball' };
 const college = (key) => key === 'cfb' || key === 'cbb';
@@ -162,8 +172,11 @@ function side(c, g, which, x) {
 export function makeScoreboard({ state, act }) {
   if (!Object.hasOwn(names, state.sportsKey)) state.sportsKey = 'nfl';
   if (!validDay(state.sportsDate)) state.sportsDate = null;
-  state.sportsTeam = /^[a-z0-9]{1,12}$/i.test(state.sportsTeam || '') ? String(state.sportsTeam).toUpperCase() : null;
+  state.sportsTeam = /^[a-z0-9]{1,12}$/i.test(state.sportsTeam || '')
+    ? String(state.sportsTeam).toUpperCase()
+    : null;
   state.scoreGame ??= null;
+  let comparison = null;
   let tab = 'games',
     gamePage = null,
     wallPage = null,
@@ -188,11 +201,15 @@ export function makeScoreboard({ state, act }) {
     const key = state.sportsKey,
       team = state.sportsTeam;
     const requests = [team ? loadTeam(key, team, force) : loadBoard(key, day(), force)];
+    const game = selection().game;
+    if (game && comparison === key + '/' + game.id && !state.sportsToday)
+      requests.push(...['away', 'home'].map((side) => loadComparison(key, game, side, force)));
     if (tab === 'standings') requests.push(loadStandings(key, force));
     return Promise.all(requests);
   }
   function activate(key, date, team, id) {
     if (!Object.hasOwn(names, key) || (date && !validDay(date))) return;
+    comparison = null;
     Object.assign(state, {
       modelSelection: (state.modelSelection || 0) + 1,
       sportsToday: false,
@@ -217,6 +234,7 @@ export function makeScoreboard({ state, act }) {
     if (!g) return;
     state.sportsToday = false;
     state.modelSelection = (state.modelSelection || 0) + 1;
+    comparison = null;
     state.scoreGame = g.id;
     gamePage = wallPage = null;
     act.redrawZone();
@@ -425,8 +443,15 @@ export function makeScoreboard({ state, act }) {
       label(c, s.date ? dateLabel(s.date) : 'Schedule', 503, 217, 36, C.ink, 463, 'center', true);
       button(p, 'month-next', 750, 165, 213, 78, 'Month ›', next ? () => chooseGame(next.id) : null);
       if (s.date)
-        button(p, 'game-day', 985, 165, 353, 78, (college(s.key) ? 'Top 25 · ' : 'All on ') + shortDay(s.date), () =>
-          chooseDate(s.date),
+        button(
+          p,
+          'game-day',
+          985,
+          165,
+          353,
+          78,
+          (college(s.key) ? 'Top 25 · ' : 'All on ') + shortDay(s.date),
+          () => chooseDate(s.date),
         );
       button(p, 'day-today', 1354, 165, 202, 78, 'Today', () => chooseDate(null));
       return;
@@ -457,6 +482,23 @@ export function makeScoreboard({ state, act }) {
     label(c, status, 800, 409, status.length > 7 ? 39 : 54, live ? green : blue, 284, 'center', true);
     const detail = g.status === 'Scheduled' ? (g.neutral ? 'Neutral site' : 'Scheduled') : g.detail;
     if (detail && detail !== status) label(c, detail, 800, 479, 33, dim, 287, 'center');
+    if (comparisonKey(g, 'away') && comparisonKey(g, 'home'))
+      button(
+        p,
+        'compare-teams',
+        661,
+        495,
+        278,
+        73,
+        'Compare',
+        () => {
+          comparison = s.key + '/' + g.id;
+          const r = refresh();
+          act.redrawZone();
+          return r;
+        },
+        true,
+      );
     const info = [
       college(s.key) && (s.team || s.slate?.unverified) ? coverage(s) : '',
       s.team && s.slate?.record
@@ -542,9 +584,152 @@ export function makeScoreboard({ state, act }) {
       p.region(id, x, y, 420, 127, () => chooseGame(g.id));
     });
   }
+  function compare(c, p, s) {
+    const g = s.game;
+    const sides = ['away', 'home'];
+    const rows = sides.map((side) => {
+      const entry = scorefeed.comparison[side];
+      const ok = entry?.data?.scope === s.key + '/' + comparisonKey(g, side);
+      return { entry, form: ok ? teamForm(s.key, g, side, entry.data.games) : null };
+    });
+    label(c, 'Before this game', 44, 122, 47, C.ink, 417, 'left', true);
+    label(
+      c,
+      shortDay(g.date) +
+        '   ·   ' +
+        g.season +
+        ' season   ·   Last 5 ' +
+        (college(s.key) ? 'Top 25 ' : '') +
+        'finals listed',
+      473,
+      119,
+      32,
+      dim,
+      821,
+    );
+    button(p, 'score-refresh', 1344, 81, 212, 68, 'Refresh', retry);
+    const peak = Math.max(1, ...rows.flatMap((r) => r.form?.last.map((e) => Math.abs(e.margin)) || []));
+    const signed = (n) => (n > 0 ? '+' : '') + n;
+    rows.forEach(({ entry, form }, i) => {
+      const side = sides[i],
+        x = 44 + 773 * i;
+      box(c, x, 156, 739, 512, '#122436');
+      label(c, rankedName(g, side), x + 26, 225, 53, blue, 360, 'left', true);
+      const last = form?.last || [];
+      if (!last.length) {
+        label(
+          c,
+          form
+            ? 'No qualifying prior finals'
+            : entry?.state === 'error'
+              ? 'Schedule unavailable'
+              : 'Checking schedule…',
+          x + 370,
+          391,
+          40,
+          dim,
+          673,
+          'center',
+        );
+      } else {
+        const wins = last.filter((e) => e.margin > 0).length,
+          losses = last.filter((e) => e.margin < 0).length,
+          ties = last.length - wins - losses;
+        label(
+          c,
+          [wins, losses, ...(ties ? [ties] : [])].join('–') + '   /   ' + last.length + ' played',
+          x + 710,
+          218,
+          33,
+          C.ink,
+          338,
+          'right',
+        );
+        [
+          ['Scored', form.scored.toFixed(1)],
+          ['Allowed', form.allowed.toFixed(1)],
+          ['Margin', signed(+form.margin.toFixed(1))],
+        ].forEach(([title, value], j) => {
+          label(c, title + ' / game', x + 26 + 235 * j, 278, 29, dim, 218);
+          label(
+            c,
+            value,
+            x + 26 + 235 * j,
+            335,
+            47,
+            j === 2 && form.margin < 0 ? '#ff9689' : C.ink,
+            218,
+            'left',
+            true,
+          );
+        });
+        label(
+          c,
+          (s.key === 'mlb' ? 'Run margin' : 'Point margin') + '   ·   Oldest first',
+          x + 26,
+          386,
+          30,
+          dim,
+          672,
+        );
+        box(c, x + 24, 466, 691, 2, '#7890a9', 1);
+        last.forEach((e, j) => {
+          const xx = x + 94 + j * 138,
+            h = Math.max(2, (55 * Math.abs(e.margin)) / peak),
+            color = e.margin > 0 ? green : e.margin < 0 ? '#ff9689' : dim;
+          box(c, xx - 34, 467 - (e.margin > 0 ? h : 0), 68, h, color, 4);
+          label(c, signed(e.margin), xx, 564, 35, color, 125, 'center', true);
+          label(c, e.opponent, xx, 602, 31, C.ink, 127, 'center');
+        });
+      }
+      source(c, entry, x + 711, 647, 680);
+    });
+    const a = rows[0].form?.meeting,
+      b = rows[1].form?.meeting;
+    const useAway = a && (!b || a.date >= b.date),
+      m = useAway ? a : b;
+    label(
+      c,
+      m
+        ? 'Last meeting listed   ·   ' +
+            dateLabel(m.date) +
+            '   ·   ' +
+            g.away +
+            ' ' +
+            (useAway ? m.scored : m.allowed) +
+            '    /    ' +
+            g.home +
+            ' ' +
+            (useAway ? m.allowed : m.scored)
+        : 'No earlier meeting found in the available schedules',
+      800,
+      736,
+      37,
+      dim,
+      1490,
+      'center',
+    );
+    button(
+      p,
+      'compare-back',
+      44,
+      783,
+      485,
+      86,
+      '‹ Matchup',
+      () => {
+        comparison = null;
+        act.redrawZone();
+      },
+      true,
+    );
+    button(p, 'all-today', 549, 783, 490, 86, 'Today across leagues', act.openToday);
+    button(p, 'show-research', 1059, 783, 497, 86, 'Research', () => show('sportsdesk'));
+  }
   function board(c, p) {
     const s = selection(),
       count = s.slate?.games?.length || 0;
+    if (s.game && comparison === s.key + '/' + s.game.id) return compare(c, p, s);
     const title = college(s.key)
       ? s.key.toUpperCase() + '   /   Top 25 only' + (s.team && s.slate?.team ? '   /   ' + s.slate.team : '')
       : s.team

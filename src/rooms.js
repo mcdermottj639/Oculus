@@ -1,6 +1,6 @@
 // All four workspaces share one Skyline shell, environment map and furniture cache.
 import * as THREE from 'three';
-import { MEDIA, buildPenthouse } from './realroom.js?v=e8d327f';
+import { MEDIA, buildPenthouse } from './realroom.js?v=8fdcee1';
 
 // Where each room's screens live: position, yaw (ry), tilt (rx) and width in metres.
 const arc = (a, r, y, w) => ({ p: [r * Math.sin(a), y, -r * Math.cos(a)], ry: -a, rx: 0, w });
@@ -145,12 +145,20 @@ export async function buildRooms(renderer) {
   }
   setZone('invest');
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  // A moving strip behind enlarged screens leaves distracting fragments at
+  // their edges. Restore it at the same scroll position on return to Room.
+  let reading = false;
+  function setReading(on) {
+    reading = on;
+    for (const ticker of Object.values(real?.tickers || {})) ticker.group.visible = !on;
+  }
   function tick(dt) {
-    if (root.visible && !reducedMotion) tickers?.[current]?.advance(dt);
+    if (root.visible && !reading && !reducedMotion) tickers?.[current]?.advance(dt);
   }
   return {
     root,
     setZone,
+    setReading,
     tick,
     setTicker,
     setSportsTicker,

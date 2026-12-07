@@ -40,13 +40,9 @@ export function shiftDate(day, delta) {
 const list = (v) => (Array.isArray(v) ? v : []);
 const str = (v) => (typeof v === 'string' ? v.trim().slice(0, 180) : '');
 const number = (v) =>
-  (typeof v === 'number' || (typeof v === 'string' && v.trim())) && Number.isFinite(Number(v))
-    ? Number(v)
-    : null;
-const iso = (v) =>
-  typeof v === 'string' && Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null;
-const hex = (v) =>
-  typeof v === 'string' && /^#?[a-f\d]{6}$/i.test(v || '') ? '#' + v.replace('#', '') : null;
+  (typeof v === 'number' || (typeof v === 'string' && v.trim())) && Number.isFinite(Number(v)) ? Number(v) : null;
+const iso = (v) => (typeof v === 'string' && Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null);
+const hex = (v) => (typeof v === 'string' && /^#?[a-f\d]{6}$/i.test(v || '') ? '#' + v.replace('#', '') : null);
 const code = (t) => str(t?.abbreviation).toUpperCase() || str(t?.shortDisplayName).toUpperCase() || 'TBD';
 const name = (t) => str(t?.displayName) || str(t?.shortDisplayName) || code(t);
 const rank = (v) => (Number.isInteger(v) && v > 0 && v <= 25 ? v : null);
@@ -95,9 +91,7 @@ function gameStatus(type) {
 function gameSide(side, team, status) {
   const t = team?.team,
     ranked = rank(eventRank(team));
-  const record = list(team?.records ?? team?.record).find(
-    (r) => r?.type === 'total' || r?.name === 'overall',
-  );
+  const record = list(team?.records ?? team?.record).find((r) => r?.type === 'total' || r?.name === 'overall');
   const points = team?.score;
   const score = number(points?.value ?? points?.displayValue ?? points);
   return {
@@ -119,8 +113,7 @@ function parseGame(e) {
   const side = (k) => list(c.competitors).find((t) => t.homeAway === k);
   const type = (c.status ?? e.status)?.type,
     status = gameStatus(type);
-  const timeValid =
-    e.timeValid !== false && c.timeValid !== false && !/TBD|TBA/i.test(type?.shortDetail ?? '');
+  const timeValid = e.timeValid !== false && c.timeValid !== false && !/TBD|TBA/i.test(type?.shortDetail ?? '');
   const detail =
     status === 'Scheduled'
       ? timeValid
@@ -249,7 +242,7 @@ export function parseStandings(d) {
   return { season, seasonLabel, rows };
 }
 
-export const scorefeed = { boards: {}, today: {}, standings: {}, teams: {} };
+export const scorefeed = { boards: {}, today: {}, standings: {}, teams: {}, comparison: {} };
 const entries = new Map(),
   listeners = new Set();
 export function onScores(fn) {
@@ -368,15 +361,7 @@ export function loadToday(force = false) {
   return Promise.all(Object.keys(sports).map((k) => board(scorefeed.today, k, date, force)));
 }
 export function loadStandings(league, force = false) {
-  return load(
-    scorefeed.standings,
-    league,
-    path(league, true) + 'standings',
-    null,
-    900000,
-    parseStandings,
-    force,
-  );
+  return load(scorefeed.standings, league, path(league, true) + 'standings', null, 900000, parseStandings, force);
 }
 export function loadTeam(league, team, force = false) {
   const id = String(team).toUpperCase();
@@ -390,4 +375,67 @@ export function loadTeam(league, team, force = false) {
     (d) => parseTeam(d, league),
     force,
   );
+}
+
+// Two independent slots keep comparisons from changing the selected team's
+// schedule. Include the requested season so past dates never use this year's form.
+export function comparisonKey(g, side) {
+  const id = g?.[side + 'Id'];
+  return /^\d+$/.test(id) && Number.isInteger(g.season) && g.season >= 1900 && g.season <= 2200
+    ? id + '?season=' + g.season
+    : null;
+}
+export function loadComparison(key, g, side, force = false) {
+  if (!includeGame(key, g) || !comparisonKey(g, side)) return;
+  const url = path(key) + 'teams/' + g[side + 'Id'] + '/schedule?season=' + g.season;
+  return load(
+    scorefeed.comparison,
+    side,
+    url,
+    null,
+    300000,
+    (d) => ({ ...parseTeam(d, key), scope: key + '/' + comparisonKey(g, side) }),
+    force,
+  );
+}
+// Last five completed games in the returned schedule, sorted by actual start.
+// Exclude the selected event, later games, wrong seasons and incomplete scores.
+export function teamForm(key, g, side, rows) {
+  const id = g[side + 'Id'],
+    opponent = g[side === 'home' ? 'awayId' : 'homeId'];
+  const eligible = (rows || [])
+    .filter(
+      (e) =>
+        includeGame(key, e) &&
+        String(e.id) !== String(g.id) &&
+        e.season === g.season &&
+        e.status === 'Final' &&
+        Date.parse(e.date) < Date.parse(g.date) &&
+        Number.isFinite(e.homeScore) &&
+        Number.isFinite(e.awayScore) &&
+        id &&
+        (e.homeId === id || e.awayId === id),
+    )
+    .sort((a, b) => Date.parse(a.date) - Date.parse(b.date))
+    .map((e) => {
+      const own = e.homeId === id ? 'home' : 'away',
+        opp = own === 'home' ? 'away' : 'home';
+      return {
+        date: e.date,
+        opponent: e[opp],
+        meeting: e[opp + 'Id'] === opponent,
+        scored: e[own + 'Score'],
+        allowed: e[opp + 'Score'],
+        margin: e[own + 'Score'] - e[opp + 'Score'],
+      };
+    });
+  const last = eligible.slice(-5);
+  const mean = (k) => (last.length ? last.reduce((n, e) => n + e[k], 0) / last.length : null);
+  return {
+    last,
+    meeting: eligible.findLast((e) => e.meeting) || null,
+    scored: mean('scored'),
+    allowed: mean('allowed'),
+    margin: mean('margin'),
+  };
 }

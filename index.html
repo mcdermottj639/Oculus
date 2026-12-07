@@ -452,6 +452,9 @@
           font-size: 14px;
         }
       }
+      #paneldock { overflow-x:auto; scrollbar-width:thin; }
+      @media(max-width:400px){#paneldock button{padding-inline:6px;font-size:12px}}
+      @media(min-aspect-ratio:1.5/1) and (min-width:900px){#paneldock button,#flatdock button{padding-inline:clamp(8px,1vw,17px)}}
     </style>
     <script type="importmap">
       { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/jsm/" } }
@@ -475,7 +478,7 @@
         <button class="quiet" id="hide-menu" type="button">Preview workspace</button>
         <p class="tag">
           Look down to your <span id="dock-side">right</span> for the dock. Pinch or use the trigger. Select a
-          screen to bring it closer. Hold its top edge to move it. Layout lets you zoom, switch sides or undo.
+          panel name for a close-up, or choose Pair to read two related screens together. Room restores your layout. In Room, hold the top bar to move a screen.
         </p>
       </section>
 
@@ -555,6 +558,6 @@
       <button type="button" data-zone="study">Study</button>
     </nav>
 
-    <script type="module" src="src/main.js?v=e8d327f"></script>
+    <script type="module" src="src/main.js?v=8fdcee1"></script>
   </body>
 </html>

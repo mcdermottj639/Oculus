@@ -1,5 +1,5 @@
 // Strict projections of published fantasy results and optional device copies.
-// Never execute a remote script or retain account identifiers, roster or owner fields.
+// Never execute a remote script or retain account identifiers, full roster or owner fields.
 const n = Number.isFinite;
 const count = (x) => Number.isInteger(x) && x >= 0;
 const day = (d) =>
@@ -109,4 +109,75 @@ export function savedPicks(d) {
     }
   }
   return weeks.sort((a, b) => b.season - a.season || b.week - a.week);
+}
+
+// Match Sports Hub's Tuesday 04:00 Eastern rollover, including DST.
+export function fantasyWeek(at) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    hourCycle: 'h23',
+    timeZone: 'America/New_York',
+  }).formatToParts(at);
+  const p = Object.fromEntries(parts.map((x) => [x.type, +x.value]));
+  const d = new Date(Date.UTC(p.year, p.month - 1, p.day, p.hour - 4));
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 5) % 7));
+  return d.toISOString().slice(0, 10);
+}
+function starters(rows) {
+  if (!Array.isArray(rows)) return [];
+  return rows
+    .filter((p) => {
+      const slot = String(p?.lineupSlot || p?.slot || '')
+        .trim()
+        .toUpperCase();
+      return (
+        (p?.status === 'active' || (!p?.status && slot)) && !['IR', 'IL', 'NA', 'ER', 'BE', 'BENCH'].includes(slot)
+      );
+    })
+    .map((p) => ({
+      name: typeof p.name === 'string' ? p.name.trim().slice(0, 75) : '',
+      position: String(p.pos || p.lineupSlot || p.slot || '—').slice(0, 10),
+      points: score(p.points),
+      projection: score(p.projected),
+    }));
+}
+export function savedLeague(d, now = Date.now()) {
+  const match = savedMatchup(d, now);
+  if (!match || d.matchup.__stale || d.opponent.__stale) return null;
+  const own = starters(d.rosterFull),
+    other = starters(d.opponent.roster);
+  let league = null;
+  for (const key of ['season', 'standings']) {
+    const source = d[key],
+      at = d.carried?.[key] ?? match.at;
+    if (
+      !Array.isArray(source?.teams) ||
+      !source.teams.length ||
+      source.__stale ||
+      !n(at) ||
+      at > match.at + 300000 ||
+      now - at > 30 * 86400000
+    )
+      continue;
+    const rows = source.teams.map((t) => ({
+      name: typeof t?.team === 'string' ? t.team.trim().slice(0, 90) : '',
+      wins: t?.wins,
+      losses: t?.losses,
+      ties: t?.ties ?? 0,
+      pf: score(t?.pointsFor),
+      mine: t?.team === d.team,
+      opponent: t?.team === d.opponent.opponent,
+    }));
+    if (
+      !rows.every((t) => t.name && [t.wins, t.losses, t.ties].every(count) && n(t.pf)) ||
+      rows.filter((t) => t.mine).length !== 1
+    )
+      continue;
+    rows.sort((a, b) => b.wins - a.wins || b.pf - a.pf || a.name.localeCompare(b.name));
+    if (!league || at > league.at) league = { rows, at, carried: d.carried?.[key] != null };
+  }
+  return { ...match, own, opponentStarters: other, league };
 }

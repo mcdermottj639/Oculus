@@ -1,11 +1,11 @@
 // One Sports room. The NFL archive has its own dates, selection and statistics.
-import { C, text, roundRect } from './panel.js?v=e8d327f';
-import { makeArchive } from './archive.js?v=e8d327f';
-import { makeScoreboard } from './scoreboard.js?v=e8d327f';
-import { makeClubhouse } from './clubhouse.js?v=e8d327f';
-import { makeModelDesk } from './modeldesk.js?v=e8d327f';
-import { scorefeed, loadToday, todayET } from './scorefeed.js?v=e8d327f';
-import { sports, todaysGames, sportsTicker, shortDate, gameTime, trackedTeam, teamCode } from './slate.js?v=e8d327f';
+import { C, text, roundRect } from './panel.js?v=8fdcee1';
+import { makeArchive } from './archive.js?v=8fdcee1';
+import { makeScoreboard } from './scoreboard.js?v=8fdcee1';
+import { makeClubhouse } from './clubhouse.js?v=8fdcee1';
+import { makeModelDesk } from './modeldesk.js?v=8fdcee1';
+import { scorefeed, loadToday, todayET } from './scorefeed.js?v=8fdcee1';
+import { sports, todaysGames, sportsTicker, shortDate, gameTime, trackedTeam, teamCode } from './slate.js?v=8fdcee1';
 
 const mint = '#80e3c3',
   blue = '#8dd6ff',

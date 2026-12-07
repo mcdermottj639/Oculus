@@ -1,7 +1,8 @@
 // Three connected surfaces: decisions, automation evidence and room/app navigation.
-import { C, text, roundRect } from './panel.js?v=7d8e4f1';
-import { APPS, CARDS } from './content.js?v=7d8e4f1';
-import { live, stamp, isStale, loadLive } from './live.js?v=7d8e4f1';
+import { C, text, roundRect } from './panel.js?v=b46b325';
+import { makeMarks, identity } from './opstracking.js?v=b46b325';
+import { APPS, CARDS } from './content.js?v=b46b325';
+import { live, stamp, isStale, loadLive } from './live.js?v=b46b325';
 
 const pad = 44,
   ice = '#87d8ff',
@@ -75,7 +76,7 @@ function header(ctx, p, title) {
   if (live.ops.state === 'ok') {
     label(
       ctx,
-      asOf('ops'),
+      wide ? asOf('ops') : 'Ledger · ' + asOf('ops'),
       p.W - pad - (wide ? 270 : 0),
       126,
       wide ? 38 : 32,
@@ -83,7 +84,7 @@ function header(ctx, p, title) {
       'right',
       wide ? 445 : 297,
     );
-    if (wide) button(ctx, p, 'refresh', p.W - pad - 234, 78, 234, 69, 'Refresh', loadLive, ice);
+    if (wide) button(ctx, p, 'refresh', p.W - pad - 234, 96, 234, 69, 'Refresh', loadLive, ice);
     return true;
   }
   const wait = live.ops.state === 'loading';
@@ -165,6 +166,61 @@ function distribution(ctx, counts) {
 
 export function makeOperations({ state, act }) {
   const pages = {};
+  const marks = makeMarks(
+    act.storagePrefix || (globalThis.location?.pathname.includes('/lab/') ? 'shq.lab.' : 'shq.'),
+  );
+  let right = 'rooms',
+    project = null;
+  const hq = (view) => () =>
+    act.openLink('Operations HQ', 'https://mcdermottj639.github.io/Operations-HQ/#' + view);
+  function markControls(ctx, p, row, key, y, left, width) {
+    const m = marks.status(row),
+      half = (width - 16) / 2;
+    button(
+      ctx,
+      p,
+      key + '-pin',
+      left,
+      y,
+      half,
+      76,
+      m.pin ? 'Unpin' : 'Pin',
+      change(() => marks.toggle(row, 'pin')),
+      ice,
+      m.pin,
+    );
+    button(
+      ctx,
+      p,
+      key + '-review',
+      left + half + 16,
+      y,
+      half,
+      76,
+      m.reviewed ? 'Undo review' : 'Mark reviewed',
+      change(() => marks.toggle(row, 'review')),
+      violet,
+      m.reviewed,
+    );
+  }
+  function flag(row) {
+    const m = marks.status(row);
+    return [m.pin ? 'Pinned' : '', m.changed ? 'Updated since review' : m.reviewed ? 'Reviewed here' : '']
+      .filter(Boolean)
+      .join(' · ');
+  }
+  function meter(ctx, tasks, x, y, w) {
+    let offset = 0;
+    surface(ctx, x, y, w, 11, '#243651');
+    for (const key of active) {
+      const count = tasks.filter((t) => statusOf(t) === key).length;
+      if (!count) continue;
+      const size = (w * count) / tasks.length;
+      ctx.fillStyle = groups[key].color;
+      ctx.fillRect(x + offset, y, size, 11);
+      offset += size;
+    }
+  }
   let queue = 'needs',
     chosen = null,
     filter = null,
@@ -217,8 +273,10 @@ export function makeOperations({ state, act }) {
     button(ctx, p, 'open-ops', pad, 735, w, 78, 'Open Operations HQ  ↗︎', open('ops'), ice);
     if (!header(ctx, p, live.ops.data?.partial ? 'Partial queue' : 'Action queue')) return;
     const d = live.ops.data,
-      items = d[queue];
-    const current = chosen && items.find((t) => t.title === chosen.title && t.who === chosen.who);
+      all = [...d.needs, ...d.blocked],
+      pinned = all.filter((t) => marks.status(t).pin),
+      items = queue === 'pinned' ? pinned : d[queue];
+    const current = chosen && all.find((t) => identity(t) === identity(chosen));
     if (current) {
       button(
         ctx,
@@ -234,9 +292,12 @@ export function makeOperations({ state, act }) {
         }),
       );
       label(ctx, 'Owner · ' + owner(current), p.W - pad, 217, 36, C.need, 'right', w - 225);
+      markControls(ctx, p, current, 'item', 252, pad, w);
+      label(ctx, marks.local + ' · ' + (flag(current) || 'Source stays unchanged'), pad, 372, 30, mist, 'left', w);
       const steps = (current.steps || []).map((step, i) => i + 1 + '. ' + step);
       const body = [
         current.title,
+        current.checkedAt && 'Checked · ' + stamp(current.checkedAt),
         (current.checkNote || steps.length) && 'Confirm the current status before acting.',
         current.checkNote && 'Latest check · ' + current.checkNote,
         current.desc && 'Project note · ' + current.desc,
@@ -247,27 +308,34 @@ export function makeOperations({ state, act }) {
         .filter(Boolean)
         .join('\n');
       const lines = wrap(ctx, body, w, 37);
-      page(ctx, p, 'detail', lines, 7, 635).forEach((line, i) => label(ctx, line, pad, 308 + i * 48, 37));
+      page(ctx, p, 'detail', lines, 5, 635).forEach((line, i) => label(ctx, line, pad, 428 + i * 46, 37));
       return;
     }
     chosen = null;
-    for (const [i, key] of ['needs', 'blocked'].entries()) {
+    for (const [i, key] of ['needs', 'blocked', 'pinned'].entries()) {
       const activeTab = key === queue;
       button(
         ctx,
         p,
         'queue-' + key,
-        pad + i * 415,
+        pad + i * 275,
         165,
-        397,
+        262,
         81,
-        (i ? 'Others' : 'For you') + '   ' + d[key].length,
+        ['For you', 'Others', 'Pinned'][i] + '  ' + (key === 'pinned' ? pinned : d[key]).length,
         change(() => {
           queue = key;
         }),
         activeTab ? C.need : mist,
         activeTab,
       );
+    }
+    if (queue === 'pinned' && !items.length) {
+      label(ctx, 'No pinned actions', pad, 363, 45, C.ink, 'left', w);
+      label(ctx, 'Open an action and select Pin to keep it here.', pad, 435, 32, mist, 'left', w);
+      label(ctx, marks.local + ' · Only current actions appear.', pad, 495, 32, mist, 'left', w);
+      if (d.partial) label(ctx, d.partial, pad, 562, 32, C.blocked, 'left', w);
+      return;
     }
     if (!items.length) label(ctx, d.partial || 'Nothing waiting here.', pad, 381, 38, mist, 'left', w);
     page(ctx, p, queue, items, 3, 635).forEach((item, i) => {
@@ -292,7 +360,7 @@ export function makeOperations({ state, act }) {
       label(ctx, lines[0], pad + 22, y + 43, 36, C.ink, 'left', w - 108);
       label(
         ctx,
-        secondary || (lines[1] || 'View details') + (lines.length > 2 ? '…' : ''),
+        flag(item) || secondary || (lines[1] || 'View details') + (lines.length > 2 ? '…' : ''),
         pad + 22,
         y + 86,
         32,
@@ -315,7 +383,7 @@ export function makeOperations({ state, act }) {
     distribution(ctx, counts);
     priorityForDisplay(counts).forEach((k, i) => {
       const x = 533 + (i % 2) * 521,
-        y = 185 + Math.floor(i / 2) * 183;
+        y = 180 + Math.floor(i / 2) * 180;
       const color = counts[k] ? groups[k].color : mist;
       target(
         ctx,
@@ -324,7 +392,7 @@ export function makeOperations({ state, act }) {
         x,
         y,
         500,
-        161,
+        158,
         change(() => showFilter('status', k)),
         color,
       );
@@ -332,7 +400,33 @@ export function makeOperations({ state, act }) {
       label(ctx, groups[k].label, x + 26, y + 130, 38, C.ink, 'left', 435);
       label(ctx, '›', x + 470, y + 86, 55, color, 'right');
     });
-    label(ctx, 'Browse by area', pad, 599, 41, mist);
+    const all = [...tasks, ...pausedRows(d)];
+    const pinned = all.filter((t) => marks.status(t).pin);
+    const changed = all.filter((t) => marks.status(t).changed);
+    button(
+      ctx,
+      p,
+      'watchlist',
+      pad,
+      542,
+      260,
+      79,
+      'Pinned  ' + pinned.length,
+      change(() => showFilter('pin')),
+      ice,
+    );
+    button(
+      ctx,
+      p,
+      'changed',
+      319,
+      542,
+      293,
+      79,
+      'Updated  ' + changed.length,
+      change(() => showFilter('changed')),
+      violet,
+    );
     button(
       ctx,
       p,
@@ -345,7 +439,8 @@ export function makeOperations({ state, act }) {
       change(() => showFilter('status', 'paused')),
       violet,
     );
-    const visible = page(ctx, p, 'areas', d.areas, 6, 535, 475, 1190);
+    const visible = page(ctx, p, 'areas', d.areas, 6, 542, 635, 1244);
+    if (d.areas.length <= 6) label(ctx, 'Run status by area', 938, 593, 34, mist, 'center', 575);
     visible.forEach((a, i) => {
       const x = pad + (i % 3) * 511,
         y = 642 + Math.floor(i / 3) * 113;
@@ -362,17 +457,9 @@ export function makeOperations({ state, act }) {
         change(() => showFilter('area', a.name)),
         color,
       );
-      label(ctx, a.name, x + 22, y + 62, 39, C.ink, 'left', 347);
-      label(
-        ctx,
-        failures ? '! ' + failures + ' ›' : a.tasks.length + ' ›',
-        x + 465,
-        y + 61,
-        38,
-        color,
-        'right',
-        102,
-      );
+      meter(ctx, a.tasks, x + 20, y + 72, 450);
+      label(ctx, a.name, x + 22, y + 49, 39, C.ink, 'left', 330);
+      label(ctx, a.tasks.length + ' ›', x + 465, y + 49, 38, color, 'right', 102);
     });
   }
 
@@ -392,43 +479,72 @@ export function makeOperations({ state, act }) {
     );
     const g = groups[t.group];
     label(ctx, g.label, p.W - pad, 239, 45, g.color, 'right', 1080, 600);
-    const content = [
-      t.name,
-      t.area,
-      t.group !== 'paused' && 'Last run · ' + runDate(t.last),
-      t.cadence && 'Schedule · ' + t.cadence,
+    const details = [];
+    const summary = (value, w, size) => {
+      const lines = wrap(ctx, value, w, size);
+      if (lines.length > 1) details.push(value);
+      return lines.length > 1 ? lines[0] + '…' : value;
+    };
+    label(ctx, summary(t.name, 1440, 53), pad, 330, 53, C.ink, 'left', 1500, 600);
+    const facts = [
+      ['Area', t.area, 386],
+      ['Last run', t.group === 'paused' ? 'Paused' : runDate(t.last), 305],
+      ['Schedule', t.cadence || 'Unavailable', 789],
+    ];
+    let x = pad;
+    for (const [name, value, width] of facts) {
+      surface(ctx, x, 363, width, 141, navy);
+      label(ctx, name, x + 21, 409, 32, mist);
+      label(ctx, summary(value, width - 68, 39), x + 21, 471, 39, ice, 'left', width - 42, 600);
+      x += width + 16;
+    }
+    const note =
       t.group === 'unknown' && t.status === 'sched'
         ? 'This task is scheduled. Its result is unavailable.'
         : t.group === 'unknown' && t.status === 'new'
           ? 'This task has no recorded first run.'
-          : g.note,
-    ]
-      .filter(Boolean)
-      .join('\n');
-    const lines = wrap(ctx, content, p.W - 2 * pad, 43);
-    page(ctx, p, 'task-detail', lines, 8, 798, pad, 1030).forEach((line, i) =>
-      label(ctx, line, pad, 327 + i * 58, 43, i === 0 ? C.ink : mist),
+          : g.note;
+    const lines = wrap(ctx, [note, ...details].join('\n'), p.W - 2 * pad, 38);
+    page(ctx, p, 'task-detail', lines, 2, 798, pad, 1030).forEach((line, i) =>
+      label(ctx, line, pad, 566 + i * 46, 38, mist, 'left', 1500),
     );
-    button(ctx, p, 'task-source', 1100, 798, 456, 78, 'Open Operations HQ  ↗︎', open('ops'), ice);
+    markControls(ctx, p, t, 'task', 644, pad, 834);
+    label(
+      ctx,
+      marks.local + ' · ' + (flag(t) || 'Review leaves the ledger unchanged'),
+      pad,
+      769,
+      31,
+      mist,
+      'left',
+      1480,
+    );
+    button(ctx, p, 'task-source', 1100, 798, 456, 78, 'Tasks in HQ  ↗︎', hq('automations'), ice);
   }
 
+  const pausedRows = (d) => (d.pausedNames || []).map((name) => ({ name, area: 'Paused tasks', group: 'paused' }));
   function health(ctx, p) {
     if (!header(ctx, p, 'Automation monitor')) return;
     const d = live.ops.data;
     const tasks = d.areas.flatMap((a) => a.tasks.map((t) => ({ ...t, area: a.name, group: statusOf(t) })));
-    const paused = (d.pausedNames || []).map((name) => ({ name, area: 'Paused tasks', group: 'paused' }));
+    const paused = pausedRows(d),
+      all = [...tasks, ...paused];
     if (!filter) {
       overview(ctx, p, d, tasks);
       return;
     }
     const rows =
-      filter.kind === 'area'
-        ? tasks.filter((t) => t.area === filter.value)
-        : filter.value === 'paused'
-          ? paused
-          : tasks.filter((t) => t.group === filter.value);
+      filter.kind === 'pin'
+        ? all.filter((t) => marks.status(t).pin)
+        : filter.kind === 'changed'
+          ? all.filter((t) => marks.status(t).changed)
+          : filter.kind === 'area'
+            ? tasks.filter((t) => t.area === filter.value)
+            : filter.value === 'paused'
+              ? paused
+              : tasks.filter((t) => t.group === filter.value);
     rows.sort((a, b) => priority.indexOf(a.group) - priority.indexOf(b.group));
-    const task = selectedTask && rows.find((t) => t.name === selectedTask.name && t.area === selectedTask.area);
+    const task = selectedTask && all.find((t) => t.name === selectedTask.name && t.area === selectedTask.area);
     if (task) {
       taskDetail(ctx, p, task);
       return;
@@ -447,9 +563,24 @@ export function makeOperations({ state, act }) {
         filter = null;
       }),
     );
-    const title = filter.kind === 'area' ? filter.value : groups[filter.value].label;
+    const title =
+      filter.kind === 'pin'
+        ? 'Pinned on this device'
+        : filter.kind === 'changed'
+          ? 'Updated since your review'
+          : filter.kind === 'area'
+            ? filter.value
+            : groups[filter.value].label;
     label(ctx, title + '  ·  ' + rows.length, 362, 235, 47, C.ink, 'left', 1180, 600);
-    if (!rows.length) label(ctx, 'No tasks in this group.', pad, 406, 44, mist);
+    if (!rows.length) {
+      const empty =
+        filter.kind === 'pin'
+          ? 'Open a task and select Pin to follow it here.'
+          : filter.kind === 'changed'
+            ? 'Mark a task reviewed. A new recorded run or status change brings it here.'
+            : 'No tasks in this group.';
+      wrap(ctx, empty, 1400, 42).forEach((line, i) => label(ctx, line, pad, 406 + i * 60, 42, mist));
+    }
     page(ctx, p, 'tasks', rows, 5, 796).forEach((t, i) => {
       const y = 280 + i * 100;
       target(
@@ -466,25 +597,180 @@ export function makeOperations({ state, act }) {
         }),
         groups[t.group].color,
       );
-      label(ctx, t.name, pad + 22, y + 58, 39, C.ink, 'left', 850);
+      label(ctx, t.name, pad + 22, y + 37, 35, C.ink, 'left', 850);
+      label(ctx, [t.area, flag(t)].filter(Boolean).join(' · '), pad + 22, y + 75, 30, mist, 'left', 850);
       label(ctx, t.group === 'paused' ? '' : runDate(t.last), 1106, y + 58, 34, mist, 'right', 180);
       label(ctx, groups[t.group].label + '  ›', p.W - pad - 24, y + 58, 36, groups[t.group].color, 'right', 404);
+    });
+  }
+
+  function projectView(ctx, p) {
+    const d = live.ops.state === 'ok' ? live.ops.data : null,
+      w = p.W - 2 * pad;
+    const rows = d?.projects;
+    const current = project && rows?.find((r) => r.id === project.id && r.name === project.name);
+    const date = d?.projectsAsOf?.split(' (')[0] || 'Undated';
+    label(ctx, date, 856, 126, 32, C.need, 'right', 296);
+    const links = new Map([
+      ['portfolio', 'portfolio'],
+      ['sports', 'sports'],
+      ['golf', 'caddie'],
+      ['survivor', 'survivor'],
+      ['cfp', 'cfp'],
+      ['league', 'history'],
+    ]);
+    const launch = links.get(current?.id);
+    const area = new Map([
+      ['portfolio', 'Investing'],
+      ['sports', 'Sports Hub'],
+      ['golf', 'Caddie HQ'],
+      ['ebay', 'Card Vault'],
+    ]).get(current?.id);
+    button(ctx, p, 'project-source', pad, 740, launch ? 388 : w, 76, 'Projects in HQ ↗', hq('projects'), ice);
+    if (!Array.isArray(rows) || !rows.length) {
+      label(
+        ctx,
+        live.ops.state === 'loading' ? 'Loading projects…' : 'Project notes unavailable',
+        pad,
+        361,
+        44,
+        mist,
+        'left',
+        w,
+      );
+      if (live.ops.state !== 'loading') button(ctx, p, 'project-retry', pad, 436, w, 80, 'Refresh', loadLive, ice);
+      return;
+    }
+    if (current) {
+      button(
+        ctx,
+        p,
+        'project-back',
+        pad,
+        177,
+        254,
+        78,
+        '‹ Projects',
+        change(() => {
+          project = null;
+        }),
+      );
+      if (area && d.areas.some((a) => a.name === area)) {
+        button(
+          ctx,
+          p,
+          'project-tasks',
+          314,
+          177,
+          542,
+          78,
+          'View ' + area + ' tasks',
+          () => {
+            showFilter('area', area);
+            act.redrawZone();
+            act.showPanel('health', true);
+          },
+          ice,
+        );
+      }
+      if (launch)
+        button(
+          ctx,
+          p,
+          'project-app',
+          448,
+          740,
+          408,
+          76,
+          launch === 'history' ? 'League History ↗' : 'Open ' + APPS.find((a) => a.id === launch).name + ' ↗',
+          launch === 'history'
+            ? () => act.openLink('League History', 'https://mcdermottj639.github.io/League-History/')
+            : open(launch),
+          ice,
+        );
+      const body = [
+        current.name,
+        'Project notes · ' + (d.projectsAsOf || 'Undated'),
+        current.status,
+        current.summary,
+        current.next && 'Next step · ' + current.next,
+        current.verified && 'Evidence in notes · ' + current.verified,
+      ]
+        .filter(Boolean)
+        .join('\n');
+      page(ctx, p, 'project-notes', wrap(ctx, body, w, 36), 7, 644).forEach((line, i) =>
+        label(ctx, line, pad, 312 + i * 46, 36, i === 0 ? C.ink : mist, 'left', w),
+      );
+      return;
+    }
+    project = null;
+    label(ctx, 'Dated project notes', pad, 222, 43, C.ink, 'left', w);
+    label(ctx, 'Check the source before acting on an older update.', pad, 273, 30, mist, 'left', w);
+    page(ctx, p, 'projects', rows, 4, 644).forEach((r, i) => {
+      const y = 299 + i * 84;
+      target(
+        ctx,
+        p,
+        'project-' + i,
+        pad,
+        y,
+        w,
+        76,
+        change(() => {
+          project = r;
+          pages['project-notes'] = 0;
+        }),
+      );
+      label(ctx, r.name, pad + 16, y + 50, 36, C.ink, 'left', 420);
+      label(ctx, r.status || 'View notes', 799, y + 49, 30, mist, 'right', 303);
+      label(ctx, '›', 835, y + 52, 42, ice, 'right');
     });
   }
 
   function today(ctx, p) {
     const w = p.W - 2 * pad,
       center = p.W / 2;
-    label(ctx, 'Today', pad, 128, 50, C.ink, 'left', 360, 600);
+    button(
+      ctx,
+      p,
+      'rooms',
+      pad,
+      77,
+      219,
+      73,
+      'Today',
+      change(() => {
+        right = 'rooms';
+        project = null;
+      }),
+      ice,
+      right === 'rooms',
+    );
+    button(
+      ctx,
+      p,
+      'projects',
+      278,
+      77,
+      248,
+      73,
+      'Projects',
+      change(() => {
+        right = 'projects';
+      }),
+      ice,
+      right === 'projects',
+    );
+    if (right === 'projects') return projectView(ctx, p);
     label(
       ctx,
-      new Date().toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }),
+      new Date().toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }),
       p.W - pad,
       126,
       35,
       mist,
       'right',
-      445,
+      302,
     );
     const paper = live.paper,
       remaining = CARDS.length - (state.study?.got?.size || 0);
@@ -499,7 +785,7 @@ export function makeOperations({ state, act }) {
         C.need,
       ],
       ['sports', 'Sports', 'Five leagues · Fantasy · Pools', null, ice],
-      ['study', 'Study', remaining + ' cards remaining', null, violet],
+      ['study', 'Study', remaining + ' quick cards left', null, violet],
     ];
     rows.forEach(([zone, name, summary, key, color], i) => {
       const y = 163 + i * 110;

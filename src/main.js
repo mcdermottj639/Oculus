@@ -1,15 +1,16 @@
 // Spatial HQ: four rooms (or mixed reality), each with its own screens showing live data.
 // Plain three.js + WebXR so it runs in Quest Browser, any desktop browser, and future headsets.
 import * as THREE from 'three';
-import { Panel, C } from './panel.js?v=e8d327f';
-import { appById } from './content.js?v=e8d327f';
-import { restoreStudy, serializeStudy } from './study.js?v=e8d327f';
-import { live, onLive, loadLive, isStale, stamp } from './live.js?v=e8d327f';
-import { onScores, scorefeed, todayET } from './scorefeed.js?v=e8d327f';
-import { sports, todaysGames } from './slate.js?v=e8d327f';
-import { makeViews } from './views.js?v=e8d327f';
-import { buildRooms, SPOTS } from './rooms.js?v=e8d327f';
-const BUILD_BASE = '2.2.0';
+import { Panel, C } from './panel.js?v=8fdcee1';
+import { appById } from './content.js?v=8fdcee1';
+import { restoreStudy, serializeStudy } from './study.js?v=8fdcee1';
+import { live, onLive, loadLive, isStale, stamp } from './live.js?v=8fdcee1';
+import { onScores, scorefeed, todayET } from './scorefeed.js?v=8fdcee1';
+import { sports, todaysGames } from './slate.js?v=8fdcee1';
+import { makeViews } from './views.js?v=8fdcee1';
+import { buildRooms, SPOTS } from './rooms.js?v=8fdcee1';
+import { pairs, previewFrame, readingPose } from './framing.js?v=8fdcee1';
+const BUILD_BASE = '2.3.0';
 const buildId = () => BUILD_BASE;
 const prefix = location.pathname.includes('/lab/') || BUILD_BASE.endsWith('-lab') ? 'shq.lab.' : 'shq.';
 const LAYOUT_KEY = prefix + 'layout.v3',
@@ -60,6 +61,7 @@ const state = {
   look: 'a',
   scale: 1,
   tools: false,
+  paired: false,
   mode: null, // 'immersive-ar' | 'immersive-vr' while in a session
   lastMode: 'immersive-vr',
   pendingApp: null,
@@ -76,6 +78,14 @@ const state = {
 try {
   const resume = JSON.parse(sessionStorage.getItem(prefix + 'return'));
   sessionStorage.removeItem(prefix + 'return');
+  // A discarded browser tab may reload after visiting a protected source app.
+  // Restore only public view choices. Never serialize private league summaries.
+  if (
+    resume?.dock === state.dock &&
+    state.dock === 'invest' &&
+    ['allocation', 'paper', null].includes(resume.wall)
+  )
+    state.investWall = resume.wall;
   const previous = resume?.sport;
   if (
     state.dock === 'sports' &&
@@ -208,6 +218,7 @@ const SCREENS = {
 };
 
 const act = {
+  storagePrefix: prefix,
   openApp,
   openLink,
   setDock,
@@ -246,7 +257,7 @@ const labels = {
   league: 'Leagues',
   game: 'My leagues',
   sportsdesk: 'Research',
-  deck: 'Cards',
+  deck: 'Practice',
   session: 'Timer',
 };
 function saveLayout() {
@@ -258,8 +269,10 @@ function resetLayout(all = false) {
   if (all) layout = { t: {} };
   else for (const [id] of SCREENS[state.dock]) delete layout.t[slot(id)];
   state.scale = 1;
+  state.paired = false;
   state.focus = null;
   saveLayout();
+  if (!state.mode) resetView();
   applyZone({ snap: true });
 }
 function undoLayout() {
@@ -282,7 +295,8 @@ function drawDock(ctx, p) {
     ZONES.map(([id, label]) => ['zone-' + id, label, () => setDock(id), state.dock === id]),
   );
   row(112, [
-    ['all', 'Room view', () => focusPanel(null), !state.focus],
+    ['all', 'Room', () => focusPanel(null), !state.focus && !state.paired],
+    ['pair', 'Pair', togglePair, state.paired],
     ...SCREENS[state.dock].map(([id]) => ['focus-' + id, labels[id], () => focusPanel(id), state.focus === id]),
   ]);
   row(208, [
@@ -339,6 +353,11 @@ const dock = new Panel({
     }
   },
 });
+// The controller targets the dock even when a desk edge crosses the ray.
+// Render the controls above room geometry so visible and selectable areas agree.
+dock.mesh.material.depthTest = false;
+dock.mesh.material.depthWrite = false;
+dock.mesh.renderOrder = 100;
 stage.add(dock.mesh);
 
 const space = () => (state.mode === 'immersive-ar' ? 'mr' : 'room');
@@ -381,11 +400,16 @@ function defaultSpot(id) {
 function setGoal(p) {
   const d = defaultSpot(p.id),
     saved = layout.t[slot(p.id)];
-  if (state.focus === p.id) {
-    const wide = ['board', 'health', 'hero', 'desk', 'sportsdesk'].includes(p.id);
-    p.goal.p.set(0, EYE + 0.04, -1.22);
+  if (state.paired) {
+    const [x, y, z, width, yaw = 0] = pairs[state.dock][p.id];
+    p.goal.p.set(x, EYE + y, z);
+    p.goal.q.setFromEuler(_e.set(0, yaw, 0, 'YXZ'));
+    p.goal.s = width;
+  } else if (state.focus === p.id) {
+    const { width, rise } = readingPose(p.id, p.H / p.W, state.scale, space() === 'mr');
+    p.goal.p.set(0, EYE + rise, -1.22);
     p.goal.q.identity();
-    p.goal.s = (wide ? 1.82 : 1.14) * state.scale;
+    p.goal.s = width;
   } else {
     if (
       Array.isArray(saved?.p) &&
@@ -404,13 +428,21 @@ function setGoal(p) {
     p.goal.s = d.w;
   }
   p.focused = state.focus === p.id;
-  p.setCurve(space() === 'room' && !p.focused ? d.curve || 0 : 0);
+  p.fixed = state.paired || p.focused;
+  // Reading views stay visible when the wearer leans or uses a low seat.
+  // Free room placements still respect the desk and other solid geometry.
+  p.mesh.material.depthTest = !p.fixed;
+  p.mesh.material.depthWrite = !p.fixed;
+  p.mesh.renderOrder = p.fixed ? 90 : 0;
+  p.setCurve(space() === 'room' && !state.paired && !p.focused ? d.curve || 0 : 0);
 }
 
 let interactive = [dock.mesh];
 function applyZone({ snap = false } = {}) {
   for (const p of Object.values(panels)) {
-    const on = zoneOf[p.id] === state.dock && (!state.focus || state.focus === p.id);
+    const on =
+      zoneOf[p.id] === state.dock &&
+      (state.paired ? Object.hasOwn(pairs[state.dock], p.id) : !state.focus || state.focus === p.id);
     if (on) {
       setGoal(p);
       if (!p.mesh.visible || snap) {
@@ -444,6 +476,7 @@ function applyZone({ snap = false } = {}) {
     if (state.dock === 'sports') rooms.setSportsTicker(views.sports.ticker());
     rooms.root.visible = space() === 'room';
     rooms.setZone(state.dock);
+    rooms.setReading(state.paired || !!state.focus);
   }
   // Use the shared environment for all four virtual rooms. Keep passthrough transparent.
   const realOn = !!(rooms?.real && rooms.real.zone === state.dock && space() === 'room');
@@ -485,6 +518,7 @@ function setDock(id) {
   if (!validRooms.includes(id)) return;
   for (const ptr of pointers) endDrag(ptr);
   if (state.dock === 'sports' && id !== 'sports') views.sports.clearPrivate();
+  if (state.dock !== id) returnView = null;
   state.dock = id;
   store.set(ROOM_KEY, id);
   // Keep an explicit room link in sync on reload and after an app round trip.
@@ -492,8 +526,13 @@ function setDock(id) {
     const url = new URL(location.href);
     url.searchParams.delete('look');
     url.searchParams.set('room', id);
+    if (id !== 'sports') {
+      url.searchParams.delete('league');
+      url.searchParams.delete('team');
+    }
     history.replaceState(history.state, '', url);
   }
+  state.paired = false;
   state.focus = null;
   if (!state.mode) resetView();
   applyZone({ snap: true });
@@ -501,15 +540,24 @@ function setDock(id) {
 }
 function showPanel(id, bringForward = false) {
   if (zoneOf[id] !== state.dock) return;
-  if (state.focus || (bringForward && reader.hidden)) focusPanel(id);
+  if (state.paired && !Object.hasOwn(pairs[state.dock], id)) return focusPanel(id);
+  if (state.focus || (!state.paired && bringForward && reader.hidden)) focusPanel(id);
   else if (!reader.hidden) {
     const card = panels[id].article;
     reader.scrollTop += card.getBoundingClientRect().top - reader.getBoundingClientRect().top - 28;
   }
 }
+function togglePair() {
+  for (const ptr of pointers) endDrag(ptr);
+  state.paired = !state.paired;
+  state.focus = null;
+  if (!state.mode) resetView();
+  applyZone({ snap: true });
+}
 function focusPanel(id) {
   if (id && zoneOf[id] !== state.dock) return;
   for (const ptr of pointers) endDrag(ptr);
+  state.paired = false;
   state.focus = id;
   if (!state.mode) resetView();
   applyZone({ snap: true });
@@ -557,6 +605,7 @@ for (let i = 0; i < 2; i++) {
     geo,
     new THREE.LineBasicMaterial({ color: C.lamp, transparent: true, opacity: 0.7 }),
   );
+  line.renderOrder = 101;
   line.scale.z = 2;
   ctrl.add(line);
   scene.add(ctrl);
@@ -601,9 +650,11 @@ function updatePointers() {
     }
     const ray = rayFor(ptr);
     if (ptr.drag) dragTo(ptr, ray);
-    const h = raycaster
-      .intersectObjects(interactive, false)
-      .find((hit) => hit.object !== dock.mesh || state.tools || hit.uv.y > 0.24);
+    const hits = raycaster.intersectObjects(interactive, false);
+    // Match the foreground dock's draw order, including after a custom panel move.
+    const h =
+      hits.find((hit) => hit.object === dock.mesh && (state.tools || hit.uv.y > 0.24)) ||
+      hits.find((hit) => hit.object !== dock.mesh);
     if (h) {
       const panel = h.object.userData.panel,
         region = panel.hit(h.uv);
@@ -632,7 +683,7 @@ function press(ptr) {
   const a = h.region.action;
   if (a === 'focus') toggleFocus(h.panel);
   else if (a === 'grab') {
-    if (state.focus !== h.panel.id) {
+    if (!state.paired && state.focus !== h.panel.id) {
       undo = structuredClone(layout);
       const ray = rayFor(ptr);
       const grab = stage.worldToLocal(ray.at(h.distance, new THREE.Vector3()));
@@ -675,7 +726,16 @@ let look = null;
 const yawPitch = { yaw: 0, pitch: 0 };
 function resetView() {
   yawPitch.yaw = 0;
-  yawPitch.pitch = state.focus ? 0 : ['sports', 'ops'].includes(state.dock) ? 0.12 : 0;
+  const active = panels[state.focus];
+  yawPitch.pitch = active
+    ? Math.atan2(readingPose(active.id, active.H / active.W, state.scale).rise, 1.22)
+    : state.paired
+      ? state.dock === 'invest'
+        ? 0.17
+        : 0
+      : state.dock === 'study'
+        ? -0.05
+        : 0.012;
   camera.rotation.set(yawPitch.pitch, 0, 0, 'YXZ');
   camera.updateMatrixWorld();
 }
@@ -710,10 +770,9 @@ function resize() {
     h = canvasHost.clientHeight;
   if (!w || !h) return;
   camera.aspect = w / h;
-  camera.fov = Math.max(
-    state.dock === 'sports' && !state.focus ? 82 : 74,
-    THREE.MathUtils.radToDeg(2 * Math.atan(0.84 / camera.aspect)),
-  );
+  const frame = previewFrame(state.dock, camera.aspect, state.paired, state.focus, state.scale);
+  camera.position.fromArray(frame.position);
+  camera.fov = frame.fov;
   camera.updateProjectionMatrix();
   if (renderer.domElement.clientWidth !== w || renderer.domElement.clientHeight !== h) renderer.setSize(w, h);
 }
@@ -786,6 +845,9 @@ function finishRecord() {
 }
 
 // ---------- entering and leaving the headset ----------
+// Returning from an external app or switching mode keeps the reading view
+// in the same tab. A normal Exit still starts the next session in Room.
+let returnView = null;
 let pendingRecenter = 0,
   entering = false;
 async function enterXR(mode) {
@@ -799,9 +861,15 @@ async function enterXR(mode) {
     });
     session = s;
     state.mode = mode;
+    camera.position.set(0, EYE, 0);
+    camera.rotation.set(0, 0, 0, 'YXZ');
+    camera.updateMatrixWorld();
     state.tools = false;
     state.lastMode = mode;
-    state.focus = null;
+    const back = returnView?.room === state.dock ? returnView : null;
+    state.paired = !!back?.paired;
+    state.focus = back?.focus || null;
+    returnView = null;
     const ar = mode === 'immersive-ar';
     scene.background = ar ? null : VOID;
     renderer.setClearColor(0x000000, ar ? 0 : 1);
@@ -841,11 +909,14 @@ async function enterXR(mode) {
   }
 }
 function onSessionEnd() {
+  returnView =
+    state.pendingApp || state.nextMode ? { room: state.dock, paired: state.paired, focus: state.focus } : null;
   views.sports.clearPrivate();
   for (const ptr of pointers) endDrag(ptr);
   finishRecord();
   session = null;
   state.mode = null;
+  state.paired = false;
   state.focus = null;
   scene.background = VOID;
   renderer.setClearColor(0x000000, 1);
@@ -900,6 +971,7 @@ function openLink(name, href) {
       JSON.stringify({
         dock: state.dock,
         sel: state.sel,
+        wall: state.investWall,
         game: state.game,
         week: state.sportsWeek,
         season: state.sportsSeason,
@@ -925,10 +997,10 @@ function openLink(name, href) {
 const ui = document.getElementById('ui');
 const $ = (id) => document.getElementById(id);
 const descriptions = {
-  invest: 'Choose a stock to link the chart wall and research desk.',
-  ops: 'Check what needs you, inspect automation results or open an app.',
+  invest: 'Explore Agentic allocations and Apex paper research. Pair keeps the chart and research desk together.',
+  ops: 'Review projects and run evidence. Pair brings the queue and overview together.',
   sports: 'NFL, NBA, MLB and Top 25 college football and men’s basketball. Open My leagues for fantasy and pools.',
-  study: 'Review FP513 cards, revisit misses and time a study session.',
+  study: 'Study FP511–513, take a practice quiz or review the offline FP513 cards.',
 };
 const sources = { paper: 'Apex paper', agentic: 'Agentic targets', ops: 'Operations', nfl: 'NFL archive' };
 for (const [id, name] of ZONES) {
@@ -1108,7 +1180,8 @@ function updateFlat() {
     if (on) b.className = 'primary';
     nav.append(b);
   }
-  add('All', () => focusPanel(null), !state.focus);
+  add('All', () => focusPanel(null), !state.focus && !state.paired);
+  add('Pair', togglePair, state.paired);
   const cards = [];
   for (const [id] of SCREENS[state.dock]) {
     add(labels[id], () => focusPanel(state.focus === id ? null : id), state.focus === id);

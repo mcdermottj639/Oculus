@@ -4,6 +4,15 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
+## 2026-12-07 · 2.3.0 · Paired reading and room tools
+
+**Keep.** Started from production e8d327f and lab 7d8e4f1. Jack requested the room improvements on the live site. Preserve separate lab storage and test future experiments there.
+
+- Compared matched desktop views with 2.2. Added warmer indirect ceiling light, recessed lamps, walnut detailing, deeper window trim and revised reflections. Static light patches share draw calls. The first matched Investments view dropped from 60 draws and 55,197 triangles to 57 draws and 52,713 triangles in the environment comparison. This is a desktop measurement. The ceiling adds one 512-square texture.
+- First pass failed visibility checks. The desk crossed the paired Investments view and a lamp obscured Study. Raised the pair and tall focused screens and moved the lamp behind the reading plane. A separate center-eye geometry check then found zero furniture hits in all 21 Room, Pair and individual screen views at the standard seated height. Draw temporary reading surfaces and dock above furnishings so seated users can see controls when leaning. Keep normal room depth and existing placements.
+- Browser checks exercised sector drill-down, paper grades, local project review, matchup comparisons and a scored course round. The public Study Lab supplied 883 cards and 779 questions at capture. Keep source changes and outages visible. No private records in tests.
+- Editorial assessment after the desktop comparisons, using the existing weights gave readability 22/25, functionality and accuracy 21/25, realism 16/20, usability 17/20. Hardware performance remains unscored out of 10. Check optics, frame pacing, hand comfort and lighting on a real Quest before treating this as a headset score.
+
 ## 2026-12-07 · 2.2.0 · Sports expansion and Top 25 filter
 
 **Keep the expanded Sports room in Skyline.** Started at production ecdb011 and lab 1527437. Jack requested the expansion on Quest and limited both college sports to Top 25 games.

@@ -1,8 +1,9 @@
 // The wall and research desk always follow the same explicit selection.
 // Plan values, scan prices and recorded closes have separate labels and dates.
-import { C, text, wrap, roundRect } from './panel.js?v=7d8e4f1';
-import { live, stamp, isStale, loadLive, historyFor } from './live.js?v=7d8e4f1';
+import { C, text, wrap, roundRect } from './panel.js?v=b46b325';
+import { live, stamp, isStale, loadLive, historyFor } from './live.js?v=b46b325';
 
+import { allocation, paperGrades } from './investsummary.js?v=b46b325';
 export const APEX = '#ffbf72',
   AGENTIC = '#60ddd5';
 const SUB = '#b4c6d7',
@@ -160,7 +161,11 @@ export function makeInvestViews({ state, act }) {
   state.compare ??= false;
   const pages = {};
   const refresh = () => act.redrawZone();
+  // The first full room starts with the plan. Explicit stock selections stay pinned.
+  if (state.investWall === undefined) state.investWall = !state.sel && !state.focus ? 'allocation' : null;
   function pick(kind, id, cohort) {
+    state.investWall = null;
+    sector = null;
     state.sel = cohort ? { kind, id, cohort } : { kind, id };
     state.read = null;
     state.day = null;
@@ -646,22 +651,239 @@ export function makeInvestViews({ state, act }) {
         : s.planLabel + '   ' + money(s.plan) + '   ·   ' + date(s.planDay);
     label(c, info, L, 706, 38, s.touch ? C.blocked : SUB, 1190);
   }
+  // Keep portfolio navigation separate from the pinned stock and its inspection state.
+  const mapColors = [
+    '#61e2ca',
+    '#84caff',
+    '#c4afff',
+    '#ffca7d',
+    '#ff92aa',
+    '#79ddf5',
+    '#b7d980',
+    '#ea9b72',
+    '#d7d8f6',
+  ];
+  let sector = null;
+  const performance = () =>
+    act.openLink(
+      'Portfolio · Performance (check selected account)',
+      'https://mcdermottj639.github.io/portfolio-dashboard/#view=performance',
+    );
+  const stockTitle = () => (state.sel?.id || live.agentic.data?.names?.[0]?.ticker || 'Stock') + ' chart';
+  function wall(mode) {
+    state.investWall = mode;
+    sector = null;
+    pages.summary = 0;
+    refresh();
+    act.showPanel('hero');
+  }
+  function summaryNav(c, p) {
+    const plan = state.investWall === 'allocation';
+    const key = plan ? 'agentic' : 'paper';
+    button(p, 'open-allocation', 48, 78, 385, 80, 'Agentic allocation', () => wall('allocation'), AGENTIC, plan);
+    button(p, 'open-paper-results', 450, 78, 395, 80, 'Apex paper vs SPY', () => wall('paper'), APEX, !plan);
+    button(p, 'back-stock', 863, 78, 306, 80, stockTitle(), () => wall(null));
+    button(p, 'show-desk', 1187, 78, 294, 80, 'Desk details', () => act.showPanel('desk', true));
+    stampAt(c, key, 2140, 131, 610, plan ? 'Plan · ' : 'Paper scan · ');
+    if (live[key].state !== 'ok') return unavailable(c, p, key, plan ? 'Agentic plan' : 'Apex paper');
+    if (plan) drawAllocation(c, p, allocation(live.agentic.data.names));
+    else drawPaper(c, p, paperGrades(live.paper.data.positions));
+  }
+  function drawAllocation(c, p, a) {
+    const selected = a.sectors.find((g) => g.sector === sector);
+    const groups = selected ? selected.members : a.sectors;
+    const page = Math.min(pages.summary || 0, Math.max(0, Math.ceil(groups.length / 5) - 1));
+    const color = (i) => mapColors[i % mapColors.length];
+    const ring = (from, to, tint) => {
+      c.beginPath();
+      c.arc(335, 423, 174, from - Math.PI / 2, to - Math.PI / 2);
+      c.lineWidth = 46;
+      c.strokeStyle = tint;
+      c.stroke();
+    };
+    // Leave any unassigned weight unfilled. Never infer a cash balance.
+    ring(0, 2 * Math.PI, GRID);
+    let angle = 0;
+    a.sectors.forEach((g, i) => {
+      const end = angle + (2 * Math.PI * g.weightPct) / Math.max(100, a.total);
+      ring(
+        angle,
+        Math.max(angle, end - Math.min(0.021, (end - angle) * 0.12)),
+        selected && selected !== g ? GRID : color(i),
+      );
+      angle = end;
+    });
+    label(c, selected ? 'Sector' : 'Planned', 335, 403, 39, SUB, 260, 'center');
+    fitValue(c, a.rows.length ? weight(selected?.weightPct ?? a.total) : '—', 335, 480, 69, C.ink, 255, 'center');
+    label(c, 'Target weights only', 335, 688, 39, AGENTIC, 590, 'center', true);
+    label(c, selected ? selected.sector : 'Select a sector', 641, 221, 48, C.ink, 1010, 'left', true);
+    if (selected)
+      button(p, 'sector-back', 1735, 171, 408, 72, '‹ All sectors', () => {
+        sector = null;
+        pages.summary = 0;
+        refresh();
+      });
+    else label(c, a.sectors.length + ' sectors', 2137, 221, 37, SUB, 420, 'right');
+    if (!groups.length) label(c, 'No published positive weights', 647, 426, 47, SUB, 1380);
+    groups.slice(page * 5, page * 5 + 5).forEach((g, i) => {
+      const idx = page * 5 + i,
+        y = 253 + i * 77,
+        id = selected ? 'member-' + g.ticker : 'sector-' + idx;
+      const tint = color(selected ? a.sectors.indexOf(selected) : idx);
+      box(c, 634, y, 1514, 70, p.isHovered(id) ? '#294357' : muted, 12);
+      box(c, 635, y + 7, 9, 56, tint, 4);
+      label(c, selected ? g.ticker : g.sector, 667, y + 47, 38, C.ink, 510, 'left', true);
+      if (selected) label(c, 'Plan price   ' + money(g.spot), 1188, y + 47, 34, SUB, 442);
+      else {
+        box(c, 1192, y + 29, 495, 13, GRID, 6);
+        box(c, 1192, y + 29, Math.max(2, (495 * g.weightPct) / groups[0].weightPct), 13, tint, 4);
+        label(c, g.members.length + ' ' + (g.members.length === 1 ? 'name' : 'names'), 1720, y + 47, 32, SUB, 165);
+      }
+      fitValue(c, weight(g.weightPct), 2048, y + 48, 42, C.ink, 163, 'right');
+      label(c, '›', 2080, y + 48, 43, tint);
+      p.region(id, 634, y, 1514, 70, () => {
+        if (selected) pick('agentic', g.ticker);
+        else {
+          sector = g.sector;
+          pages.summary = 0;
+          refresh();
+        }
+      });
+    });
+    label(
+      c,
+      a.invalid
+        ? 'Incomplete weights'
+        : selected
+          ? 'Select a stock for its chart'
+          : 'Weights use published sectors',
+      645,
+      692,
+      33,
+      a.invalid ? APEX : SUB,
+      695,
+    );
+    if (groups.length > 5) pager(p, 'summary', groups.length, 5, 642, 1360, 790);
+  }
+  function drawPaper(c, p, d) {
+    label(c, 'Five-session paper results', 48, 233, 49, APEX, 770, 'left', true);
+    const fields = [
+      ['Mean return', signed(d.ret)],
+      ['Matched SPY', signed(d.spy)],
+      ['Mean edge', signed(d.edge, ' pts')],
+      ['Beat SPY', d.n ? d.wins + ' / ' + d.n : '—'],
+    ];
+    fields.forEach(([k, v], i) => {
+      const x = 48 + (i % 2) * 378,
+        y = 261 + Math.floor(i / 2) * 155;
+      box(c, x, y, 359, 137, muted);
+      label(c, k, x + 20, y + 47, 35, SUB, 324);
+      fitValue(c, v, x + 20, y + 111, 58, i === 2 ? tone(d.edge) : C.ink, 319);
+    });
+    label(c, 'Each graded paper pick counts equally.', 49, 620, 35, SUB, 749);
+    label(c, 'Account returns stay in Portfolio.', 49, 674, 35, SUB, 749);
+    const start = pager(p, 'summary', d.n, 5, 642, 1370, 775);
+    const max = Math.max(0.01, ...d.rows.map((r) => Math.abs(r.mark.alpha)));
+    for (const [k, x] of [
+      ['Pick / batch', 850],
+      ['Paper', 1200],
+      ['SPY', 1430],
+      ['Edge in points', 1770],
+    ])
+      label(c, k, x, 222, 34, SUB);
+    if (!d.n) label(c, 'No matched grades yet', 850, 405, 46, SUB);
+    d.rows.slice(start, start + 5).forEach((r, i) => {
+      const y = 248 + 77 * i,
+        id = 'grade-' + (start + i),
+        m = r.mark,
+        tint = tone(m.alpha),
+        dx = (166 * m.alpha) / max;
+      box(c, 830, y, 1319, 69, p.isHovered(id) ? '#294357' : muted, 11);
+      label(c, r.sym, 850, y + 46, 37, C.ink, 163, 'left', true);
+      label(c, date(r.cohort), 1015, y + 46, 32, SUB, 165);
+      fitValue(c, signed(m.ret), 1200, y + 46, 37, C.ink, 217);
+      fitValue(c, signed(m.spyRet), 1430, y + 46, 37, SPY, 213);
+      line(c, 1833, y + 10, 1833, y + 58, SUB, 2);
+      if (dx) box(c, 1833 + Math.min(0, dx), y + 23, Math.max(2, Math.abs(dx)), 22, tint, 2);
+      fitValue(c, signed(m.alpha, ''), 2128, y + 46, 37, tint, 115, 'right');
+      p.region(id, 830, y, 1319, 69, () => pick('pos', r.sym, r.cohort));
+    });
+    if (d.n) label(c, 'Select a pick to open its chart', 849, 692, 32, SUB, 496);
+  }
+  function summaryDesk(c, p) {
+    const plan = state.investWall === 'allocation',
+      key = plan ? 'agentic' : 'paper';
+    label(
+      c,
+      plan ? 'Agentic target mix' : 'Apex paper grading',
+      46,
+      120,
+      50,
+      plan ? AGENTIC : APEX,
+      700,
+      'left',
+      true,
+    );
+    stampAt(c, key, 1249, 118, 480);
+    button(p, 'back-wall', 46, 440, 333, 84, '‹ Wall', () => act.showPanel('hero', true));
+    button(p, 'back-stock', 397, 440, 340, 84, stockTitle(), () => wall(null));
+    button(p, 'account-performance', 755, 440, 498, 84, 'Account results ↗', performance);
+    if (live[key].state !== 'ok') return label(c, 'Waiting for published records', 48, 261, 42, SUB);
+    if (plan) {
+      const a = allocation(live.agentic.data.names),
+        s = a.sectors.find((g) => g.sector === sector);
+      const rows = s ? s.members : a.rows;
+      label(
+        c,
+        s
+          ? s.sector + '   /   largest targets'
+          : 'Largest three targets   ·   ' + (a.rows.length ? weight(a.top) : '—'),
+        48,
+        190,
+        38,
+        C.ink,
+        1195,
+      );
+      rows.slice(0, 3).forEach((r, i) => {
+        const x = 47 + i * 406,
+          id = 'largest-' + r.ticker;
+        box(c, x, 222, 393, 138, p.isHovered(id) ? '#294357' : muted);
+        label(c, r.ticker + '  ›', x + 21, 272, 39, C.ink, 344, 'left', true);
+        label(c, weight(r.weightPct), x + 21, 336, 56, AGENTIC, 344, 'left', true);
+        p.region(id, x, 222, 393, 138, () => pick('agentic', r.ticker));
+      });
+      label(c, 'Planned weights only. Confirm the account in Portfolio.', 48, 411, 33, SUB, 1200);
+    } else {
+      label(c, 'How to read the comparison', 47, 201, 43, C.ink, 1179);
+      label(c, 'Each pick uses its published five-session SPY comparison.', 47, 272, 37, SUB, 1195);
+      label(c, 'Edge is the difference in percentage points before rounding.', 47, 329, 37, SUB, 1195);
+      label(c, 'For account performance, open Portfolio and confirm the account.', 47, 398, 33, SUB, 1195);
+    }
+  }
   function drawHero(c, p) {
+    if (state.investWall) return summaryNav(c, p);
     const s = current();
     if (!s) return missing(c, p);
     if (s.missingDay) return missingDay(c, p, s);
     button(p, 'show-desk', 1860, 643, 288, 78, 'Research desk', () => act.focusPanel('desk'));
-    box(c, 48, 86, 8, 46, s.color, 4);
-    label(
-      c,
-      s.kind === 'pos' ? 'Apex paper  ·  ' + date(s.raw.cohort) : s.owner,
-      77,
-      122,
-      39,
+    const agentic = s.kind === 'agentic';
+    const title = agentic
+      ? '‹ Agentic allocation'
+      : s.kind === 'pos'
+        ? '‹ Apex paper · ' + date(s.raw.cohort)
+        : '‹ Apex paper · Radar';
+    button(
+      p,
+      agentic ? 'open-allocation' : 'open-paper-results',
+      47,
+      78,
+      495,
+      74,
+      title,
+      () => wall(agentic ? 'allocation' : 'paper'),
       s.color,
-      490,
-      'left',
-      true,
+      false,
+      36,
     );
     label(c, s.sym, 49, 239, 114, C.ink, 495, 'left', true);
     const name = linesOf(c, s.name || '—', 495, 36);
@@ -880,7 +1102,10 @@ export function makeInvestViews({ state, act }) {
           : 'Edge in points vs SPY for the same batch'
         : 'If held to scan or last close · exits unverified';
     }
-    label(c, foot, 48, 1065, 35, SUB, 904);
+    button(p, 'open-paper-results', 48, 1010, 330, 80, 'Paper vs SPY', () => wall('paper'), APEX, true, 37);
+    linesOf(c, foot, 548, 29)
+      .slice(0, 2)
+      .forEach((line, i) => label(c, line, 397, 1043 + 34 * i, 29, SUB, 552));
   }
   function drawAgentic(c, p) {
     label(c, 'Agentic', 46, 143, 74, AGENTIC, 330, 'left', true);
@@ -902,12 +1127,13 @@ export function makeInvestViews({ state, act }) {
       label(c, 'Private account', 48, 423, 66, C.ink, 904, 'left', true);
       wrap(
         c,
-        'Performance and trade activity stay locked. The encrypted reader is unavailable. Only published targets and planned weights are shown.',
+        'Only published targets and planned weights appear here. Open Portfolio for protected performance. Confirm the selected account there.',
         48,
         540,
         887,
         { size: 46, color: SUB, lineH: 1.45 },
       );
+      button(p, 'account-performance', 48, 800, 904, 94, 'Portfolio performance ↗', performance, AGENTIC, true);
       return;
     }
     if (live.agentic.state !== 'ok') return unavailable(c, p, 'agentic', 'Agentic targets');
@@ -931,7 +1157,20 @@ export function makeInvestViews({ state, act }) {
         label(c, money(r.target), 923, y + 65, 42, C.ink, 262, 'right');
       }
     });
-    label(c, 'Published targets only   ·   Actual holdings private', 48, 1065, 34, SUB, 904);
+    button(
+      p,
+      'open-allocation',
+      48,
+      1010,
+      386,
+      80,
+      'Allocation wall',
+      () => wall('allocation'),
+      AGENTIC,
+      true,
+      37,
+    );
+    label(c, 'Planned weights only', 460, 1063, 34, SUB, 485);
   }
   function research(s) {
     const r = s.raw;
@@ -1087,6 +1326,7 @@ export function makeInvestViews({ state, act }) {
     });
   }
   function drawDesk(c, p) {
+    if (state.investWall) return summaryDesk(c, p);
     const s = current();
     if (!s) return missing(c, p);
     if (s.missingDay) return missingDay(c, p, s);

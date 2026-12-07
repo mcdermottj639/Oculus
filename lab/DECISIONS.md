@@ -2,6 +2,15 @@
 
 Dated record of choices that are easy to forget. Newest first.
 
+## 2026-12-07 · All rooms and paired reading · 2.3.0
+
+Jack requested the improvements across all four rooms on the live Quest site. Preserve Skyline and the Top 25 rule. The dock now offers Room, Pair and single-panel focus. Pair temporarily arranges two related screens near the wearer. Room restores the saved layout. Browser previews use a wider viewpoint. Headsets use the tracked pose.
+
+- Investments opens on Agentic planned allocations. Sector totals describe targets. The separate Apex comparison averages graded five-session paper picks against their matched SPY windows. Neither is an account return. Open Account results for protected performance and check the selected account there. Keep private files and credentials outside Spatial HQ.
+- Operations pins and review marks stay in the browser. A changed revision needs another review. Local review is independent of verified execution. Project notes and the automation ledger have independent dates. No scheduler or external app writes.
+- Sports compares up to five prior qualifying finals per team using the event season. Keep only verified Top 25 college matchups, even for form charts. Fantasy from the local Sports Hub cache is opt-in and cleared from view on departure. Never persist copies of team or player records.
+- Study loads the public FP511–513 bank on request, parses known literals and never runs remote scripts. Keep grades and the current round on this device. Only the built-in 20 quick cards work without fetching the course bank. Do not represent fixed practice questions as a full certification exam.
+
 ## 2026-12-07 · Sports across five leagues · 2.2.0
 
 Jack requested the expanded Sports room in live Skyline. The standing rule for college games is Top 25 only. A game qualifies if ESPN supplies a rank from 1 through 25 for either participant at that event. An unranked opponent is fine. Hide games without a qualifying rank, including future games whose ranks are unknown. Apply this rule to the daily wall, ticker, date browsing, schedules and individual forecasts. Full standings remain available for context. Label broader model statistics explicitly and keep individual unverified college games out of those views.

@@ -1,4 +1,4 @@
-import { footballArchive } from './football.js?v=7d8e4f1';
+import { footballArchive } from './football.js?v=b46b325';
 // Published read-only feeds. Never fetch Portfolio's private account file.
 // Agentic publishes more than this view requires. Retain only the target fields below.
 const BASE = 'https://mcdermottj639.github.io';
@@ -284,6 +284,8 @@ async function loadOps() {
       return !state || state === 'open';
     })
     .map((n) => ({
+      key: typeof n.key === 'string' ? n.key : null,
+      checkedAt: typeof checks?.items?.[n.key]?.atISO === 'string' ? checks.items[n.key].atISO : null,
       title: n.title,
       note: (n.chip || '').replace(/^Waiting on you\s*·\s*/i, ''),
       who: n.who,
@@ -309,7 +311,21 @@ async function loadOps() {
   const partial = [!Array.isArray(D?.needs) && 'Open items unavailable', !checks?.items && 'Checks unavailable']
     .filter(Boolean)
     .join(' · ');
+  // Project notes have their own editorial date. Never stamp them with the newer ledger date.
+  // Keep a small text-only projection. Project destinations are fixed by the room.
+  const projects = Array.isArray(D?.projects)
+    ? D.projects.filter((p) => typeof p?.name === 'string' && p.name.trim()).map((p) =>
+        Object.fromEntries(
+          ['id', 'name', 'status', 'summary', 'verified', 'next'].map((k) => [
+            k,
+            typeof p[k] === 'string' ? p[k] : '',
+          ]),
+        ),
+      )
+    : null;
   return {
+    projects,
+    projectsAsOf: typeof D?.projectsAsOf === 'string' ? D.projectsAsOf : '',
     asOf: L.asOfISO,
     needs: items.filter((x) => x.who === 'jack'),
     blocked: items.filter((x) => x.who !== 'jack'),
