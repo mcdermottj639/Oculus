@@ -1,0 +1,91 @@
+# Merges every push to a claude/** branch into main, deploys production, then deletes the branch.
+# Jack's direction, Dec 10 2026 (see DECISIONS.md).
+#
+# - Fast-forward when possible, otherwise a normal merge commit. Never force-pushes main.
+# - On a merge conflict the run fails and main is left untouched; the branch is kept.
+# - A GITHUB_TOKEN push to main does not trigger other workflows, so the production deploy
+#   (tools/deploy.sh --production, which pushes gh-pages) runs here directly.
+# - A GITHUB_TOKEN push cannot change files in .github/workflows/. A branch that edits this
+#   workflow fails at the push step and has to be merged into main by a person.
+name: Auto-merge claude branches
+
+on:
+  push:
+    branches: ['claude/**']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: automerge-main
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: github.event.deleted != true
+    runs-on: ubuntu-latest
+    env:
+      BRANCH: ${{ github.ref_name }}
+      PUSHED_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Merge the pushed commit into main
+        id: merge
+        run: |
+          set -euo pipefail
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch -q origin "+refs/heads/main:refs/remotes/origin/main"
+          git checkout -q -B main origin/main
+          before=$(git rev-parse HEAD)
+          if ! git merge --no-edit -m "Merge $BRANCH into main" "$PUSHED_SHA"; then
+            git merge --abort || true
+            echo "::error title=Merge conflict::$BRANCH ($PUSHED_SHA) conflicts with main. Main was not changed and the branch was kept. Resolve on the branch and push again."
+            exit 1
+          fi
+          after=$(git rev-parse HEAD)
+          echo "before=$before" >> "$GITHUB_OUTPUT"
+          echo "after=$after"   >> "$GITHUB_OUTPUT"
+          if [ "$before" = "$after" ]; then
+            echo "main already contains $PUSHED_SHA."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check the merged tree
+        if: steps.merge.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          for f in src/*.js; do node --check "$f"; done
+          node --test tools/*.test.mjs
+
+      - name: Push main
+        if: steps.merge.outputs.changed == 'true'
+        run: |
+          # Plain push: rejected (not forced) if main moved during the run.
+          git push origin "HEAD:refs/heads/main"
+          echo "main: ${{ steps.merge.outputs.before }} -> ${{ steps.merge.outputs.after }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Deploy production to GitHub Pages
+        if: steps.merge.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          tools/deploy.sh --production | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Delete the merged branch
+        run: |
+          # Only if the branch still points at the commit that was merged.
+          if git push origin --force-with-lease="refs/heads/$BRANCH:$PUSHED_SHA" ":refs/heads/$BRANCH"; then
+            echo "Deleted $BRANCH." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::$BRANCH moved after $PUSHED_SHA; kept it. Its newer push runs separately."
+          fi
