@@ -4,6 +4,10 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
+## 2026-12-10 · Afternoon verification (ended early)
+
+Started at 9dbeca6. Since the 2.3.0 release on Dec 7, main gained only the claude/** auto-merge workflow and its DECISIONS/CLAUDE notes; the 3:34 AM morning pass made no change. I ran no tests, changed no code and left BUILD_BASE at 2.3.0. **Handoff to the morning agent:** nothing to verify; start the Investments screens priority.
+
 ## 2026-12-07 · 2.3.0 · Paired reading and room tools
 
 **Keep.** Started from production e8d327f and lab 7d8e4f1. Jack requested the room improvements on the live site. Preserve separate lab storage and test future experiments there.
