@@ -126,3 +126,7 @@ Keep the encrypted account reader out of this public build. Review upstream publ
 ## 2026-12-03 · Test results are labelled by device
 - Each test row records the device from its graphics chip: `Quest (...)`, `Emulator` or `Desktop`.
 - Only `Quest` rows count as headset results. Emulator and desktop rows prove the code runs, not comfort, readability or real frame rate.
+
+## 2026-12-10 · Every afternoon run delivers an improvement (Jack)
+- Jack: "always make improvements." The afternoon run still checks the morning's change first. When the morning made no change, or verification passes, it also ships one improvement from the current priority (Investments screens, then room realism, lighting, Sports), within its budget, with scoped vrcheck before and after, and reverts any regression.
+- The stored afternoon prompt still says to end early when there is no morning change. Jack's direction here overrides that until the prompt is updated.

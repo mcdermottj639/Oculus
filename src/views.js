@@ -1,8 +1,8 @@
 // Each room owns its own selection, pagination and rendering.
-import { makeInvestViews } from './invest.js?v=d37569e';
-import { makeOperations } from './operations.js?v=d37569e';
-import { makeSports } from './sports.js?v=d37569e';
-import { makeStudy } from './study.js?v=d37569e';
+import { makeInvestViews } from './invest.js?v=4b67a16';
+import { makeOperations } from './operations.js?v=4b67a16';
+import { makeSports } from './sports.js?v=4b67a16';
+import { makeStudy } from './study.js?v=4b67a16';
 
 export function makeViews(context) {
   const investments = makeInvestViews(context);
