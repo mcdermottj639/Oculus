@@ -2,6 +2,10 @@
 
 Dated record of choices that are easy to forget. Newest first.
 
+## 2026-12-10 · Auto-merge claude branches to production
+
+Jack asked for every push to a `claude/**` branch to merge into main automatically and reach the live site. `.github/workflows/automerge-claude.yml` merges the pushed commit into main (fast-forward when possible, otherwise a merge commit, never forced), runs the syntax checks and tests, pushes main, runs `tools/deploy.sh --production` and deletes the branch. Deploy is a script, not a push-triggered workflow, so the workflow calls it directly. A conflict or failed test fails the run and leaves main and the branch untouched. A `GITHUB_TOKEN` push cannot change `.github/workflows/`, so a branch that edits the workflow must be merged by a person. Lab work stays on `realism` and ships with `tools/deploy.sh`; do not put lab experiments on a `claude/` branch.
+
 ## 2026-12-07 · All rooms and paired reading · 2.3.0
 
 Jack requested the improvements across all four rooms on the live Quest site. Preserve Skyline and the Top 25 rule. The dock now offers Room, Pair and single-panel focus. Pair temporarily arranges two related screens near the wearer. Room restores the saved layout. Browser previews use a wider viewpoint. Headsets use the tracked pose.
