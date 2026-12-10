@@ -1,16 +1,16 @@
 // Spatial HQ: four rooms (or mixed reality), each with its own screens showing live data.
 // Plain three.js + WebXR so it runs in Quest Browser, any desktop browser, and future headsets.
 import * as THREE from 'three';
-import { Panel, C } from './panel.js?v=248419d';
-import { appById } from './content.js?v=248419d';
-import { restoreStudy, serializeStudy } from './study.js?v=248419d';
-import { live, onLive, loadLive, isStale, stamp } from './live.js?v=248419d';
-import { onScores, scorefeed, todayET } from './scorefeed.js?v=248419d';
-import { sports, todaysGames } from './slate.js?v=248419d';
-import { makeViews } from './views.js?v=248419d';
-import { buildRooms, SPOTS } from './rooms.js?v=248419d';
-import { pairs, previewFrame, readingPose } from './framing.js?v=248419d';
-const BUILD_BASE = '2.3.2';
+import { Panel, C } from './panel.js?v=6659857';
+import { appById } from './content.js?v=6659857';
+import { restoreStudy, serializeStudy } from './study.js?v=6659857';
+import { live, onLive, loadLive, isStale, stamp } from './live.js?v=6659857';
+import { onScores, scorefeed, todayET } from './scorefeed.js?v=6659857';
+import { sports, todaysGames } from './slate.js?v=6659857';
+import { makeViews } from './views.js?v=6659857';
+import { buildRooms, SPOTS } from './rooms.js?v=6659857';
+import { pairs, previewFrame, readingPose } from './framing.js?v=6659857';
+const BUILD_BASE = '2.3.3';
 const buildId = () => BUILD_BASE;
 const prefix = location.pathname.includes('/lab/') || BUILD_BASE.endsWith('-lab') ? 'shq.lab.' : 'shq.';
 const LAYOUT_KEY = prefix + 'layout.v3',

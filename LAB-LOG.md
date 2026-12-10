@@ -4,8 +4,12 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
+## 2026-12-10 · 2.3.3 · Agentic list back to its 2.3.1 size (Claude, Jack's correction)
+- Change: only the Apex screen was meant to change. The Agentic list is back to its 2.3.1 layout (four tall rows per page, larger text). The shared list code now takes per-screen layouts: Agentic uses 4 rows of 126 px; the Apex research panel uses 2 rows of 101 px.
+- Evidence (emulated, desktop only): the repo tests pass 75/75. `vrcheck.mjs --feeds` gives 13 PASS with render counts identical to the baseline. The Agentic Targets texture is pixel-identical to 4b67a16 (sampled every 97th pixel). No console errors. Headset: not verified.
+
 ## 2026-12-10 · 2.3.2 · Apex screen: live book area and compact research panel (Claude, Jack's 4:30 PM ET direction)
-- Change: reverts the 2.3.1 list enlargement (Agentic is back to 5 rows of the original size). The Apex screen now leads with a "Live book" area showing "Live book: waiting on Portfolio feed". It fetches nothing and shows no numbers until Portfolio publishes the encrypted book. The research scan sits in a compact panel titled "Apex v2.9 research (live)", with the source date and stale flag, the same four tabs, 2 rows per page and a "Results wall" button. The PAPER badge and the footer notes are removed. The list-paging test now pages 2 rows at a time.
+- Change: the Apex research lists go back to their pre-2.3.1 size (2.3.2 also reverted Agentic by mistake; 2.3.3 restores it). The Apex screen now leads with a "Live book" area showing "Live book: waiting on Portfolio feed". It fetches nothing and shows no numbers until Portfolio publishes the encrypted book. The research scan sits in a compact panel titled "Apex v2.9 research (live)", with the source date and stale flag, the same four tabs, 2 rows per page and a "Results wall" button. The PAPER badge and the footer notes are removed. The list-paging test now pages 2 rows at a time.
 - Evidence (emulated, desktop only): `node --check` on src/*.js passes, and the repo tests pass 75/75. `vrcheck.mjs --feeds` (today's six published feeds replayed; ESPN simulated as down) gives 13 PASS, with render counts identical to the baseline. The Tracked, Results and Buy radar textures were checked: no overflow and no console errors.
 - Not changed: the hero wall tab "Apex paper vs SPY", the desk's "Apex paper grading" and the ticker label "APEX PAPER SCAN" still say paper. Those screens describe the simulated grades.
 - Headset: not verified.
