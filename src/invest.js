@@ -946,7 +946,7 @@ export function makeInvestViews({ state, act }) {
       ),
     );
   }
-  function pager(p, key, count, size, y, x = 48, w = 904) {
+  function pager(p, key, count, size, y, x = 48, w = 904, font = 35) {
     // Returning to a tab should restore the page the user left there.
     const slot = state.tab[key] ? key + '/' + state.tab[key] : key;
     const total = Math.ceil(count / size),
@@ -962,33 +962,35 @@ export function makeInvestViews({ state, act }) {
       p.ctx,
       (size === 1 ? String(n + 1) : n * size + 1 + '–' + Math.min(count, (n + 1) * size)) + ' of ' + count,
       x + w / 2,
-      y + 53,
-      35,
+      y + (font >= 40 ? 54 : 53),
+      font,
       SUB,
       w - 370,
       'center',
     );
     return n * size;
   }
-  // Default list: the Agentic screen. Apex passes its compact research-panel layout.
-  const FULL_LIST = { top: 365, rows: 5, pagerY: 921, pagerW: 904 };
+  // Default list: the Agentic screen, four tall rows so body text stays near 1.5° at the 2.6 m seat.
+  // Apex passes its compact research-panel layout.
+  const FULL_LIST = { top: 365, rows: 4, step: 137, rowH: 126, pagerY: 921, pagerW: 904, pagerFont: 40, emptyY: 570 };
   function sideList(p, key, rows, draw, at = FULL_LIST) {
-    const start = pager(p, key, rows.length, at.rows, at.pagerY, 48, at.pagerW);
+    const start = pager(p, key, rows.length, at.rows, at.pagerY, 48, at.pagerW, at.pagerFont);
     if (!rows.length) {
-      label(p.ctx, 'No records available', 48, at.top + 70, 40, SUB);
+      label(p.ctx, 'No records available', 48, at.emptyY, 45, SUB);
       return;
     }
-    rows.slice(start, start + at.rows).forEach((r, i) => draw(r, at.top + 110 * i));
+    rows.slice(start, start + at.rows).forEach((r, i) => draw(r, at.top + at.step * i));
   }
-  function row(p, id, y, on, accent, action) {
-    box(p.ctx, 42, y, 916, 101, on ? '#243c51' : p.isHovered(id) ? '#283449' : muted);
-    if (on || p.isHovered(id)) box(p.ctx, 44, y + 10, 7, 81, accent, 3);
-    p.region(id, 42, y, 916, 101, action);
+  function row(p, id, y, on, accent, action, h = 101) {
+    const inset = Math.round(h * 0.095);
+    box(p.ctx, 42, y, 916, h, on ? '#243c51' : p.isHovered(id) ? '#283449' : muted);
+    if (on || p.isHovered(id)) box(p.ctx, 44, y + inset, 7, h - 2 * inset, accent, 3);
+    p.region(id, 42, y, 916, h, action);
   }
   // Apex screen (Jack, Dec 10 2026): the main area is reserved for the live Apex book, which
   // arrives only as Portfolio's encrypted file unlocked in the headset. Until that file exists
   // it shows a waiting notice and no numbers. The v2.9 research scan sits in a compact panel below.
-  const RESEARCH_LIST = { top: 765, rows: 2, pagerY: 992, pagerW: 630 };
+  const RESEARCH_LIST = { top: 765, rows: 2, step: 110, rowH: 101, pagerY: 992, pagerW: 630, pagerFont: 35, emptyY: 835 };
   function drawLiveBook(c) {
     box(c, 42, 180, 916, 330, muted);
     label(c, 'Live book', 76, 258, 52, C.ink, 840, 'left', true);
@@ -1142,21 +1144,21 @@ export function makeInvestViews({ state, act }) {
     const d = live.agentic.data,
       alloc = state.tab.agentic === 'alloc';
     label(c, 'Target portfolio', 48, 335, 44, C.ink);
-    if (!alloc) label(c, 'Plan price', 650, 335, 34, SUB, 260, 'right');
-    label(c, alloc ? 'Planned weight' : 'Target', 923, 335, 34, SUB, 290, 'right');
+    if (!alloc) label(c, 'Plan price', 650, 335, 40, SUB, 260, 'right');
+    label(c, alloc ? 'Planned weight' : 'Target', 923, 335, 40, SUB, 290, 'right');
     const max = Math.max(1, ...d.names.map((n) => n.weightPct || 0));
     sideList(p, 'agentic', d.names, (r, y) => {
       const on = state.sel?.kind === 'agentic' && state.sel.id === r.ticker;
-      row(p, (alloc ? 'alloc-' : 'target-') + r.ticker, y, on, AGENTIC, () => pick('agentic', r.ticker));
-      label(c, r.ticker, 72, y + (r.phaseOut ? 47 : 66), 46, on ? AGENTIC : C.ink, 220, 'left', true);
-      if (r.phaseOut) label(c, 'Phasing out', 72, y + 85, 29, SUB, 215);
+      row(p, (alloc ? 'alloc-' : 'target-') + r.ticker, y, on, AGENTIC, () => pick('agentic', r.ticker), FULL_LIST.rowH);
+      label(c, r.ticker, 72, y + (r.phaseOut ? 56 : 80), 52, on ? AGENTIC : C.ink, 220, 'left', true);
+      if (r.phaseOut) label(c, 'Phasing out', 72, y + 106, 34, SUB, 215);
       if (alloc) {
-        box(c, 305, y + 43, 400, 15, GRID, 7);
-        if (r.weightPct > 0) box(c, 305, y + 43, Math.max(2, (400 * r.weightPct) / max), 15, AGENTIC, 1);
-        label(c, weight(r.weightPct), 922, y + 65, 43, C.ink, 202, 'right');
+        box(c, 305, y + 56, 400, 15, GRID, 7);
+        if (r.weightPct > 0) box(c, 305, y + 56, Math.max(2, (400 * r.weightPct) / max), 15, AGENTIC, 1);
+        label(c, weight(r.weightPct), 922, y + 80, 48, C.ink, 202, 'right');
       } else {
-        label(c, money(r.spot), 650, y + 65, 40, SUB, 314, 'right');
-        label(c, money(r.target), 923, y + 65, 42, C.ink, 262, 'right');
+        label(c, money(r.spot), 650, y + 80, 44, SUB, 314, 'right');
+        label(c, money(r.target), 923, y + 80, 48, C.ink, 262, 'right');
       }
     });
     button(
@@ -1172,7 +1174,7 @@ export function makeInvestViews({ state, act }) {
       true,
       37,
     );
-    label(c, 'Planned weights only', 460, 1063, 34, SUB, 485);
+    label(c, 'Planned weights only', 460, 1063, 38, SUB, 485);
   }
   function research(s) {
     const r = s.raw;
