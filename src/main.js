@@ -450,10 +450,15 @@ function setGoal(p) {
 // headset frames. In a session, repaints wait in this queue and the frame loop
 // draws one per frame, so a minute tick or feed refresh cannot stall the room.
 // The desktop preview still paints at once.
+// A press paints at once: its controls must be current for the next press.
 const repaint = new Set();
+let pressing = false;
 function requestRepaint(p) {
-  if (renderer.xr.isPresenting) repaint.add(p);
-  else p.redraw();
+  if (renderer.xr.isPresenting && !pressing) repaint.add(p);
+  else {
+    repaint.delete(p);
+    p.redraw();
+  }
 }
 function paintQueued() {
   let pick = null;
@@ -724,6 +729,15 @@ function press(ptr) {
   const h = ptr.hit;
   if (!h || !h.region) return false;
   const a = h.region.action;
+  pressing = true;
+  try {
+    pressAction(a, h, ptr);
+  } finally {
+    pressing = false;
+  }
+  return true;
+}
+function pressAction(a, h, ptr) {
   if (a === 'focus') toggleFocus(h.panel);
   else if (a === 'grab') {
     if (!state.paired && state.focus !== h.panel.id) {
@@ -738,7 +752,6 @@ function press(ptr) {
       };
     }
   } else a();
-  return true;
 }
 
 const _t = new THREE.Vector3(),
