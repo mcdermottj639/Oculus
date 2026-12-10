@@ -4,6 +4,21 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
+## 2026-12-10 · 2.3.4 · Headset comfort: steady screens and more distance (Claude, scheduled run asked for by Jack, evening)
+Started at 6659857. Two changes from Jack's headset report, shipped together.
+- Change 1, screens blink and jump:
+  - Hover: `Panel.setHover(ids, now, settle)` commits a highlight only after the same controls have held for 120 ms (`HOVER_SETTLE_MS`) in a session. It no longer repaints by itself. The desktop mouse still highlights at once.
+  - Repaints: in a session, the minute tick, feed and score refreshes, the study timer and hover highlights go into a queue, and the frame loop paints one visible screen per frame (the pointed-at screen first). A press still paints at once, so the controls are current for the next press. Entering a room and the desktop preview also paint at once.
+  - Frame rate: after the first 3 s, two consecutive 1-second windows under 90% of a rate at or above 89 Hz call `updateTargetFrameRate(72)` once, if 72 is supported. The test-log row stores `hzDropped` and the Hz cell says "dropped from 90".
+  - Also checked: the ticker strip scrolls by texture offset and repaints only when it wraps (about every 25 s) or its text changes. The study timer still uploads one 1.7-megapixel texture per second while it runs. Reading views draw without depth test at a fixed order; room screens write depth and do not overlap at their default places, so no sort flip was found.
+- Change 2, cards too close: Focus 1.22 → 1.8 m. Pair 1.45–1.6 → 1.85–1.88 m. Mixed-reality arc 1.5 → 2.0 m, and the mixed-reality Study pair 1.32 → 1.85 m. Every width grows by the same ratio as its distance, so angular size does not shrink (a new test fails if any Pair screen gets smaller on the eye). Pair screens were also lifted 4–10 cm so the lower edges stay above the worktop: the Investments desk screen's lower edge is at 0.815 m against a 0.77 m limit. Desk consoles and room wall screens did not move. Saved placements are untouched; a mixed-reality screen that was already moved closer keeps the angular size it had.
+- Evidence (emulated, desktop only): `node --check` passes and the repo tests pass 76/76 (one new). Full `tools/vrcheck.mjs` with the six published feeds fetched live, 2.3.3 against 2.3.4: the same 12 stages pass on both (four rooms in VR and in passthrough, seated trigger, standing pinch, move/reset/undo, re-entry and layout restore), with identical render counts (vr invest: 110 calls, 89,766 triangles, 73 MiB panel textures) and no panel or furniture sightline blocks. Both runs then end with the same failure line: ESPN requests are blocked from this cloud machine. That is the sandbox, not the build; ESPN replay files were not available. Desktop preview: Focus and Pair on Investments draw correctly with no console errors (2 screenshots viewed).
+- A first attempt queued every repaint, including the ones caused by a press. The emulator failed it in Sports (a control was read before its screen repainted), so presses went back to painting at once before anything was pushed.
+- Score: VR usability 7 → 7 and Performance unchanged on paper. Both changes target comfort, which only the headset can score. Headset frame rate, comfort, blinking and distance: **not verified** until Jack reports.
+- Kept.
+
+**Handoff to the afternoon agent:** verify build 2.3.4 on main. Run full `node tools/vrcheck.mjs` (shared `main.js`/`panel.js` changed), ideally with `--feeds` and `--espn` so the final line is clean. Check: hover highlights still appear on every control with trigger and pinch; a minute change repaints all visible screens within a few frames; Focus and Pair in all four rooms on both dock sides; the mixed-reality arc at 2.0 m with no overlap. Do not mark comfort as fixed; that waits for Jack.
+
 ## 2026-12-10 · 2.3.3 · Agentic list back to its 2.3.1 size (Claude, Jack's correction)
 - Change: only the Apex screen was meant to change. The Agentic list is back to its 2.3.1 layout (four tall rows per page, larger text). The shared list code now takes per-screen layouts: Agentic uses 4 rows of 126 px; the Apex research panel uses 2 rows of 101 px.
 - Evidence (emulated, desktop only): the repo tests pass 75/75. `vrcheck.mjs --feeds` gives 13 PASS with render counts identical to the baseline. The Agentic Targets texture is pixel-identical to 4b67a16 (sampled every 97th pixel). No console errors. Headset: not verified.
@@ -130,6 +145,12 @@ the whole list by impact, not only from Jack's latest complaints. Mark items don
 - [ ] Investments: only the first paper batch has stored daily bars; the second shows levels only (data, not code)
 - [ ] Investments: mixed-reality layout of the four new screens is untested (1.5.0)
 - [ ] Investments: ticker shows the morning scan's prices, not live quotes (no public keyless source found)
+- [~] Headset: screens blink and jump (Jack, Dec 10) — 2.3.4: hover settle, queued repaints, 72 Hz fallback; waiting for Jack's headset report
+- [~] Headset: cards too close (Jack, Dec 10) — 2.3.4: Focus/Pair/MR at 1.8–2.0 m with scaled widths; waiting for Jack's headset report
+- [ ] A press that changes several screens still paints them all in one frame, as does leaving Focus (2.3.4); a partial queue needs the emulator check to wait for repaints
+- [ ] Study timer uploads a 1.7-megapixel texture every second while running (2.3.4)
+- [ ] Mixed-reality desk consoles (desk, sportsdesk) still sit 0.9 m from the eye (2.3.4, left as instructed)
+- [ ] `tools/vrcheck.mjs` has no --scope/--label/--data flags or screenshot baselines; the scheduled prompts assume them (2.3.4)
 - [ ] Scheduled lab tasks cannot push: mcdermottj639/oculus is not attached to them (Jack's setting)
 
 ## Scorecard (every build, from Dec 3 evening; replaces the earlier weights)

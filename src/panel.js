@@ -29,6 +29,8 @@ export const C = {
 
 // Panel canvases are drawn at this multiple of their layout size (sharpness). 2 = twice the pixels each way.
 export const PANEL_SS = 2;
+// How long a new hover target must hold before its highlight is drawn.
+export const HOVER_SETTLE_MS = 120;
 
 const FONT = '"Inter","Segoe UI",system-ui,sans-serif';
 const DISPLAY = '"Space Grotesk","Segoe UI",system-ui,sans-serif';
@@ -71,6 +73,8 @@ export class Panel {
     this.mesh.userData.panel = this;
     this.regions = [];
     this.hoverIds = [];
+    this.hoverNext = null;
+    this.hoverSince = 0;
     this.focused = false;
     mat.depthWrite = false; // glass: whatever is behind shows through softly
   }
@@ -107,6 +111,7 @@ export class Panel {
     this.canvas.width = this.canvas.height = 1;
     this.regions = [];
     this.hoverIds = [];
+    this.hoverNext = null;
   }
 
   redraw() {
@@ -230,10 +235,27 @@ export class Panel {
     return this.hoverIds.includes(id);
   }
 
-  setHover(ids = []) {
-    if (ids.length === this.hoverIds.length && ids.every((id, i) => this.hoverIds[i] === id)) return;
-    this.hoverIds = ids;
-    this.redraw();
+  // A hand ray trembles across region edges. Commit a hover change only after the
+  // same set has held for `settle` ms, and let the caller schedule the repaint so a
+  // large texture is never drawn and uploaded on every flicker. Returns true on commit.
+  setHover(ids = [], now = 0, settle = HOVER_SETTLE_MS) {
+    const next = ids.length > 1 ? [...new Set(ids)].sort() : ids;
+    const same = (a, b) => a.length === b.length && a.every((id, i) => b[i] === id);
+    if (same(next, this.hoverIds)) {
+      this.hoverNext = null;
+      return false;
+    }
+    if (settle > 0) {
+      if (!this.hoverNext || !same(next, this.hoverNext)) {
+        this.hoverNext = next;
+        this.hoverSince = now;
+        return false;
+      }
+      if (now - this.hoverSince < settle) return false;
+    }
+    this.hoverIds = next;
+    this.hoverNext = null;
+    return true;
   }
 }
 

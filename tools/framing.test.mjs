@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pairs, previewFrame, readingPose } from '../src/framing.js';
+import { FOCUS_DISTANCE, pairs, previewFrame, readingPose } from '../src/framing.js';
 test('each room pairs exactly two distinct reading surfaces in front of the wearer', () => {
   assert.deepEqual(Object.keys(pairs).sort(), ['invest', 'ops', 'sports', 'study']);
   for (const pair of Object.values(pairs)) {
@@ -41,4 +41,25 @@ test('even the largest focused screen clears the worktop without shifting passth
     assert.ok(1.2 + rise - (width * aspect) / 2 > 0.8);
     assert.equal(readingPose(id, aspect, 1.25, true).rise, 0.04);
   }
+});
+test('reading views keep a comfortable distance and their earlier angular size', () => {
+  assert.equal(FOCUS_DISTANCE, 1.8);
+  // Width over distance matches the 1.82 m and 1.14 m screens at the earlier 1.22 m.
+  assert.ok(Math.abs(readingPose('hero', 0.34, 1).width / FOCUS_DISTANCE - 1.82 / 1.22) < 1e-9);
+  assert.ok(Math.abs(readingPose('apex', 1.1, 1).width / FOCUS_DISTANCE - 1.14 / 1.22) < 1e-9);
+  const before = {
+    invest: { hero: [1.45, 1.84], desk: [1.45, 1.58] },
+    sports: { board: [1.51, 1.61], sportsdesk: [1.51, 1.57] },
+    ops: { needs: [Math.hypot(0.84, 1.36), 0.96], health: [Math.hypot(0.515, 1.52), 1.61] },
+    study: { deck: [Math.hypot(0.535, 1.32), 1.12], session: [Math.hypot(0.595, 1.32), 0.98] },
+  };
+  for (const [room, pair] of Object.entries(pairs))
+    for (const [id, [x, , z, width]] of Object.entries(pair)) {
+      const distance = Math.hypot(x, z),
+        [was, wide] = before[room][id];
+      assert.ok(distance >= 1.8 && distance <= 1.9, `${id} sits ${distance.toFixed(2)} m away`);
+      // Never smaller on the eye than before, and at most 2% larger.
+      const ratio = width / distance / (wide / was);
+      assert.ok(ratio >= 1 && ratio < 1.02, `${id} angular size ratio ${ratio.toFixed(3)}`);
+    }
 });
