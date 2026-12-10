@@ -137,12 +137,12 @@ test('list pages survive tab changes and clamp when a refreshed list shrinks', (
   const { draw } = setup();
   live.paper.data.qualified = Array.from({ length: 11 }, (_, i) => ({ sym: 'S' + i }));
   draw('apex').tap('apex-tab-radar');
-  draw('apex').tap('apex-next');
-  draw('apex').tap('apex-next');
+  // The compact research panel shows two rows per page, so S10 is alone on the sixth page.
+  for (let i = 0; i < 5; i++) draw('apex').tap('apex-next');
   draw('apex').tap('apex-tab-positions');
   draw('apex').tap('apex-tab-radar');
   assert.ok(draw('apex').has('radar-S10'));
-  live.paper.data.qualified.splice(3);
+  live.paper.data.qualified.splice(2);
   assert.ok(draw('apex').has('radar-S0'));
   assert.equal(draw('apex').has('apex-prev'), false);
 });

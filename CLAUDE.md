@@ -28,7 +28,7 @@ See DECISIONS.md for Jack’s latest direction. Skyline is the shared environmen
 
 ## Rules
 - Read only. Never write to Jack's other apps or accounts from here.
-- No account numbers, balances, sign-ins or secrets in this public repo or on any screen. Apex (paper) and Agentic (real account) stay on separate screens and are always labelled. Agentic shows published targets and weights, plus positions, performance and trade activity only from an encrypted file decrypted in the headset with Jack's passphrase (Jack's OK, Dec 3 2026); never plain text in this repo or on the site.
+- No account numbers, balances, sign-ins or secrets in this public repo or on any screen. Apex and Agentic stay on separate screens and are always labelled. Apex's live book, like Agentic's account data, comes only from an encrypted file decrypted in the headset; its v2.9 research scan is labelled as research (Jack, Dec 10 2026). Agentic shows published targets and weights, plus positions, performance and trade activity only from an encrypted file decrypted in the headset with Jack's passphrase (Jack's OK, Dec 3 2026); never plain text in this repo or on the site.
 - Every data screen shows its source's own timestamp and flags stale data. Never fall back to made-up numbers.
 - Every control must work with a hand pinch and a controller.
 - Keep the desktop preview working: it is the fallback and the quick test.

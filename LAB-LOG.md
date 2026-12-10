@@ -4,6 +4,12 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
+## 2026-12-10 · 2.3.2 · Apex screen: live book area and compact research panel (Claude, Jack's 4:30 PM ET direction)
+- Change: reverts the 2.3.1 list enlargement (Agentic is back to 5 rows of the original size). The Apex screen now leads with a "Live book" area showing "Live book: waiting on Portfolio feed". It fetches nothing and shows no numbers until Portfolio publishes the encrypted book. The research scan sits in a compact panel titled "Apex v2.9 research (live)", with the source date and stale flag, the same four tabs, 2 rows per page and a "Results wall" button. The PAPER badge and the footer notes are removed. The list-paging test now pages 2 rows at a time.
+- Evidence (emulated, desktop only): `node --check` on src/*.js passes, and the repo tests pass 75/75. `vrcheck.mjs --feeds` (today's six published feeds replayed; ESPN simulated as down) gives 13 PASS, with render counts identical to the baseline. The Tracked, Results and Buy radar textures were checked: no overflow and no console errors.
+- Not changed: the hero wall tab "Apex paper vs SPY", the desk's "Apex paper grading" and the ticker label "APEX PAPER SCAN" still say paper. Those screens describe the simulated grades.
+- Headset: not verified.
+
 ## 2026-12-10 · 2.3.1 · Bigger list text on Apex and Agentic (Claude, Jack's request in the afternoon review session)
 - Change: the Apex and Agentic side-screen lists show 4 taller rows per page instead of 5, so the text can be bigger. Tickers are now 50–52 px (was 43–48), values 44–48 px (was 37–43), dates and second lines 34–42 px (was 29–38), and column headers and page counts 40 px (was 34–35). The footer is 34 px (was 29). The Results "Edge (pts)" header is 36 px so it isn't cut off.
 - Angle at the 2.6 m seat (1.54 m screen over 1000 canvas px, about 0.034° per px): values and tickers are now 1.5–1.8°, above the 1.5° rule. Second lines and headers are 1.15–1.43° (was 0.98–1.15°), still under the rule.
