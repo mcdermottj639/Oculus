@@ -130,3 +130,8 @@ Keep the encrypted account reader out of this public build. Review upstream publ
 ## 2026-12-10 · Every afternoon run delivers an improvement (Jack)
 - Jack: "always make improvements." The afternoon run still checks the morning's change first. When the morning made no change, or verification passes, it also ships one improvement from the current priority (Investments screens, then room realism, lighting, Sports), within its budget, with scoped vrcheck before and after, and reverts any regression.
 - The stored afternoon prompt still says to end early when there is no morning change. Jack's direction here overrides that until the prompt is updated.
+
+## 2026-12-10 · Apex screen: live book first, research panel second (Jack, 4:30 PM ET)
+- The Apex screen's main area is reserved for the live Apex brokerage book: holdings, leverage, cushion, each stop and target, and open Buy tickets. That data may arrive only as an encrypted, read-only file from Portfolio, decrypted in the headset with Jack's passphrase, the same method approved for Agentic. Until that file is published the screen says "Live book: waiting on Portfolio feed" and shows no numbers. Nothing from the account, including its number, goes in this repo or on the site in plain text.
+- The v2.9 research scan (apex-paper-v29.json) moves to a compact panel titled "Apex v2.9 research (live)", with its source time and stale flag. The screen's "PAPER" badge is removed. The research results in that file are still simulated; the Results wall and desk keep saying so.
+- This replaces "Apex (paper)" in the CLAUDE.md screen rule. Apex and Agentic still stay on separate, labelled screens.

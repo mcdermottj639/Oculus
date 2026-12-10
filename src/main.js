@@ -10,7 +10,7 @@ import { sports, todaysGames } from './slate.js';
 import { makeViews } from './views.js';
 import { buildRooms, SPOTS } from './rooms.js';
 import { pairs, previewFrame, readingPose } from './framing.js';
-const BUILD_BASE = '2.3.1';
+const BUILD_BASE = '2.3.2';
 const buildId = () => BUILD_BASE;
 const prefix = location.pathname.includes('/lab/') || BUILD_BASE.endsWith('-lab') ? 'shq.lab.' : 'shq.';
 const LAYOUT_KEY = prefix + 'layout.v3',
