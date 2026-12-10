@@ -1,9 +1,9 @@
 // The wall and research desk always follow the same explicit selection.
 // Plan values, scan prices and recorded closes have separate labels and dates.
-import { C, text, wrap, roundRect } from './panel.js?v=9dbeca6';
-import { live, stamp, isStale, loadLive, historyFor } from './live.js?v=9dbeca6';
+import { C, text, wrap, roundRect } from './panel.js?v=d37569e';
+import { live, stamp, isStale, loadLive, historyFor } from './live.js?v=d37569e';
 
-import { allocation, paperGrades } from './investsummary.js?v=9dbeca6';
+import { allocation, paperGrades } from './investsummary.js?v=d37569e';
 export const APEX = '#ffbf72',
   AGENTIC = '#60ddd5';
 const SUB = '#b4c6d7',

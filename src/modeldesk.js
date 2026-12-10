@@ -1,7 +1,7 @@
 // One read-only desk for the selected Sports Hub league and ESPN event.
 // Saved pregame statements, graded decisions and historical tests stay separate.
-import { C, text, roundRect } from './panel.js?v=9dbeca6';
-import { includeGame } from './scorefeed.js?v=9dbeca6';
+import { C, text, roundRect } from './panel.js?v=d37569e';
+import { includeGame } from './scorefeed.js?v=d37569e';
 import {
   college,
   modelFor,
@@ -15,7 +15,7 @@ import {
   hasTest,
   loadTest,
   hubLink,
-} from './modeldata.js?v=9dbeca6';
+} from './modeldata.js?v=d37569e';
 
 const mint = '#80e3c3',
   blue = '#8dd6ff',
