@@ -4,6 +4,13 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
+## 2026-12-10 · 2.3.1 · Bigger list text on Apex and Agentic (Claude, Jack's request in the afternoon review session)
+- Change: the Apex and Agentic side-screen lists show 4 taller rows per page instead of 5, so the text can be bigger. Tickers are now 50–52 px (was 43–48), values 44–48 px (was 37–43), dates and second lines 34–42 px (was 29–38), and column headers and page counts 40 px (was 34–35). The footer is 34 px (was 29). The Results "Edge (pts)" header is 36 px so it isn't cut off.
+- Angle at the 2.6 m seat (1.54 m screen over 1000 canvas px, about 0.034° per px): values and tickers are now 1.5–1.8°, above the 1.5° rule. Second lines and headers are 1.15–1.43° (was 0.98–1.15°), still under the rule.
+- Evidence (emulated, desktop only): `node --check` on src/*.js passes, and the repo tests pass 75/75. `vrcheck.mjs --feeds` (the six feeds published today, replayed from outside the repo; ESPN simulated as down) gives 13 PASS before and after, with identical render counts (vr invest: 110 calls, 89,766 triangles, 73 MiB panel textures). Comparing panel textures before and after (Tracked, Results, Buy radar, Targets) shows no overflow; the one header that got cut off was fixed before shipping. No console errors.
+- Score (screen readability, side screens only): 6 → 7/10, desktop evidence only. Headset sharpness and comfort are unverified.
+- Kept. Remaining: headers and second lines are still under 1.5°; the wall and desk are unchanged.
+
 ## 2026-12-10 · Afternoon verification (ended early)
 
 Started at 9dbeca6. Since the 2.3.0 release on Dec 7, main gained only the claude/** auto-merge workflow and its DECISIONS/CLAUDE notes; the 3:34 AM morning pass made no change. I ran no tests, changed no code and left BUILD_BASE at 2.3.0. **Handoff to the morning agent:** nothing to verify; start the Investments screens priority.
@@ -108,7 +115,7 @@ the whole list by impact, not only from Jack's latest complaints. Mark items don
 - [ ] Rooms feel like the same room with different backgrounds (Jack, Dec 3)
 - [ ] Lighting flat and dark; no real shadows (Jack, Dec 3; shadow maps tried and failed)
 - [x] Cloud screenshots can't load live data; replay it (see Dec 3 evening entry) — done 1.5.0 (replayed from a read-only clone of the published files)
-- [ ] Investments: body text 1.0–1.4° and small labels 0.9–1.0° on the wall and side screens, under the 1.5° rule (1.5.0)
+- [~] Investments: body text 1.0–1.4° and small labels 0.9–1.0° on the wall and side screens, under the 1.5° rule (1.5.0) — 2.3.1: side-screen values and tickers 1.5–1.8°; headers and second lines 1.15–1.43°; wall not yet done
 - [ ] Investments: Agentic Performance and Activity are locked; the encrypted reader is not built (1.5.0)
 - [ ] Investments: only the first paper batch has stored daily bars; the second shows levels only (data, not code)
 - [ ] Investments: mixed-reality layout of the four new screens is untested (1.5.0)
