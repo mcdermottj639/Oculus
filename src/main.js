@@ -1,7 +1,7 @@
 // Spatial HQ: four rooms (or mixed reality), each with its own screens showing live data.
 // Plain three.js + WebXR so it runs in Quest Browser, any desktop browser, and future headsets.
 import * as THREE from 'three';
-import { Panel, C } from './panel.js';
+import { Panel, C, HOVER_SETTLE_MS } from './panel.js';
 import { appById } from './content.js';
 import { restoreStudy, serializeStudy } from './study.js';
 import { live, onLive, loadLive, isStale, stamp } from './live.js';
@@ -9,8 +9,8 @@ import { onScores, scorefeed, todayET } from './scorefeed.js';
 import { sports, todaysGames } from './slate.js';
 import { makeViews } from './views.js';
 import { buildRooms, SPOTS } from './rooms.js';
-import { pairs, previewFrame, readingPose } from './framing.js';
-const BUILD_BASE = '2.3.3';
+import { FOCUS_DISTANCE, pairs, previewFrame, readingPose } from './framing.js';
+const BUILD_BASE = '2.3.4';
 const buildId = () => BUILD_BASE;
 const prefix = location.pathname.includes('/lab/') || BUILD_BASE.endsWith('-lab') ? 'shq.lab.' : 'shq.';
 const LAYOUT_KEY = prefix + 'layout.v3',
@@ -374,8 +374,8 @@ function defaultSpot(id) {
   // Investments keeps its room order (Apex · wall · Agentic) with the research desk tilted below the wall
   if (zone === 'study')
     return id === 'deck'
-      ? { p: [0, EYE + 0.04, -1.32], ry: 0, rx: 0, w: 1.07 }
-      : { p: [1.05, EYE, -1], ry: -0.8, rx: 0, w: 0.78 };
+      ? { p: [0, EYE + 0.056, -1.85], ry: 0, rx: 0, w: 1.5 }
+      : { p: [1.47, EYE, -1.4], ry: -0.8, rx: 0, w: 1.09 };
   if (id === 'desk' || id === 'sportsdesk') return { p: [0, EYE - 0.46, -0.8], ry: 0, rx: -0.6, w: 0.8 };
   const row =
       {
@@ -383,10 +383,13 @@ function defaultSpot(id) {
         ops: ['needs', 'health', 'today'],
         sports: ['league', 'board', 'game'],
       }[zone] || SCREENS[zone].map((s) => s[0]),
-    R = row.length > 2 ? 1.5 : 1.3,
-    GAP = 0.08;
+    // Comfort spacing: the arc sat at 1.3-1.5 m. Widths and gaps grow by the same
+    // ratio as the radius, so every screen covers the angle it did before.
+    R = row.length > 2 ? 2 : 1.9,
+    K = R / (row.length > 2 ? 1.5 : 1.3),
+    GAP = 0.08 * K;
   const wOf = (k) =>
-    ['board', 'health'].includes(k) ? 1.3 : k === 'hero' ? 1.5 : Math.min(SPOTS[zone][k].w, 0.8);
+    K * (['board', 'health'].includes(k) ? 1.3 : k === 'hero' ? 1.5 : Math.min(SPOTS[zone][k].w, 0.8));
   const angs = [];
   let t = 0;
   row.forEach((k, j) => {
@@ -407,7 +410,7 @@ function setGoal(p) {
     p.goal.s = width;
   } else if (state.focus === p.id) {
     const { width, rise } = readingPose(p.id, p.H / p.W, state.scale, space() === 'mr');
-    p.goal.p.set(0, EYE + rise, -1.22);
+    p.goal.p.set(0, EYE + rise, -FOCUS_DISTANCE);
     p.goal.q.identity();
     p.goal.s = width;
   } else {
@@ -421,6 +424,12 @@ function setGoal(p) {
     ) {
       p.goal.p.fromArray(saved.p);
       p.goal.q.fromArray(saved.q).normalize();
+      // A passthrough screen the wearer already pulled closer keeps the angular
+      // size it had there instead of growing with the wider default arc.
+      if (space() === 'mr') {
+        const near = Math.hypot(saved.p[0], saved.p[1] - EYE, saved.p[2]) / Math.hypot(d.p[0], d.p[1] - EYE, d.p[2]);
+        d.w *= THREE.MathUtils.clamp(near, 0.6, 1);
+      }
     } else {
       p.goal.p.fromArray(d.p);
       p.goal.q.setFromEuler(_e.set(d.rx, d.ry, 0, 'YXZ'));
@@ -437,6 +446,26 @@ function setGoal(p) {
   p.setCurve(space() === 'room' && !state.paired && !p.focused ? d.curve || 0 : 0);
 }
 
+// Painting a screen and uploading its texture (up to 4096 px) costs several
+// headset frames. In a session, repaints wait in this queue and the frame loop
+// draws one per frame, so a minute tick or feed refresh cannot stall the room.
+// The desktop preview still paints at once.
+const repaint = new Set();
+function requestRepaint(p) {
+  if (renderer.xr.isPresenting) repaint.add(p);
+  else p.redraw();
+}
+function paintQueued() {
+  let pick = null;
+  for (const p of repaint) {
+    if (!p.mesh.visible) repaint.delete(p);
+    else if (!pick || (pointers.some((q) => q.hit?.panel === p) && !pointers.some((q) => q.hit?.panel === pick)))
+      pick = p;
+  }
+  if (!pick) return;
+  repaint.delete(pick);
+  pick.redraw();
+}
 let interactive = [dock.mesh];
 function applyZone({ snap = false } = {}) {
   for (const p of Object.values(panels)) {
@@ -450,9 +479,16 @@ function applyZone({ snap = false } = {}) {
         p.mesh.quaternion.copy(p.goal.q);
         p.mesh.scale.setScalar(p.goal.s);
       }
-      p.redraw();
+      // A screen that already has a picture keeps it for a frame or two in the headset.
+      if (snap || !p.mesh.visible || p.canvas.width === 1) {
+        repaint.delete(p);
+        p.redraw();
+      } else requestRepaint(p);
     }
-    if (!on) p.release();
+    if (!on) {
+      repaint.delete(p);
+      p.release();
+    }
     p.mesh.visible = on;
   }
   syncSportsLabels();
@@ -512,7 +548,7 @@ function redrawZone() {
     }
   }
   if (state.dock === 'study') saveStudy();
-  for (const [id] of SCREENS[state.dock]) if (panels[id].mesh.visible) panels[id].redraw();
+  for (const [id] of SCREENS[state.dock]) if (panels[id].mesh.visible) requestRepaint(panels[id]);
 }
 function setDock(id) {
   if (!validRooms.includes(id)) return;
@@ -672,8 +708,15 @@ function updatePointers() {
       if (ptr.line) ptr.line.scale.z = 3;
     }
   }
-  dock.setHover(hovers.get(dock));
-  for (const [id] of SCREENS[state.dock]) if (panels[id].mesh.visible) panels[id].setHover(hovers.get(panels[id]));
+  // The mouse is steady, so the preview highlights at once. Headset rays settle first.
+  const xr = renderer.xr.isPresenting,
+    now = performance.now(),
+    settle = xr ? HOVER_SETTLE_MS : 0;
+  if (dock.setHover(hovers.get(dock), now, settle)) requestRepaint(dock);
+  for (const [id] of SCREENS[state.dock]) {
+    const p = panels[id];
+    if (p.mesh.visible && p.setHover(hovers.get(p), now, settle)) requestRepaint(p);
+  }
 }
 
 function press(ptr) {
@@ -728,11 +771,13 @@ function resetView() {
   yawPitch.yaw = 0;
   const active = panels[state.focus];
   yawPitch.pitch = active
-    ? Math.atan2(readingPose(active.id, active.H / active.W, state.scale).rise, 1.22)
+    ? Math.atan2(readingPose(active.id, active.H / active.W, state.scale).rise, FOCUS_DISTANCE)
     : state.paired
       ? state.dock === 'invest'
-        ? 0.17
-        : 0
+        ? 0.22
+        : state.dock === 'sports'
+          ? 0.05
+          : 0.04
       : state.dock === 'study'
         ? -0.05
         : 0.012;
@@ -794,6 +839,8 @@ function startRecord(mode, tapAt) {
     winStart: 0,
     winFrames: 0,
     fpsLow: null,
+    slow: 0,
+    hzDropped: false,
     roundTrip: state.roundTrip,
   };
 }
@@ -814,6 +861,18 @@ function recordFrame(t) {
     rec.winStart = t;
     rec.winFrames = 0;
     if (session && typeof session.frameRate === 'number') rec.hz = session.frameRate; // the rate the headset reports
+    // A headset that cannot hold 90 Hz judders between 90 and 45. After the first
+    // 3 s, two slow seconds in a row move the session to a steady 72 Hz, once.
+    if (!rec.hzDropped && t - rec.firstFrame > 3000 && rec.hz >= 89) {
+      rec.slow = fps < rec.hz * 0.9 ? rec.slow + 1 : 0;
+      const s = session;
+      if (rec.slow >= 2 && s?.updateTargetFrameRate && Array.from(s.supportedFrameRates || []).includes(72)) {
+        rec.hzDropped = true;
+        Promise.resolve()
+          .then(() => s.updateTargetFrameRate(72))
+          .catch(() => {});
+      }
+    }
   }
   rec.lastFrame = t;
 }
@@ -832,6 +891,7 @@ function finishRecord() {
     launch: Math.round(rec.launchMs / 100) / 10,
     page: rec.pageMs === null ? null : Math.round(rec.pageMs / 100) / 10,
     hz: rec.hz === null ? null : Math.round(rec.hz),
+    hzDropped: rec.hzDropped,
     device: DEVICE,
     quality: rec.quality,
     build: buildId(),
@@ -914,6 +974,7 @@ function onSessionEnd() {
   views.sports.clearPrivate();
   for (const ptr of pointers) endDrag(ptr);
   finishRecord();
+  repaint.clear();
   session = null;
   state.mode = null;
   state.paired = false;
@@ -1119,7 +1180,7 @@ function renderLog() {
       `${e.minutes} min`,
       e.fps ?? '–',
       e.low ?? '–',
-      e.hz ? `${e.hz} Hz` : '–',
+      e.hz ? `${e.hz} Hz${e.hzDropped ? ' (dropped from 90)' : ''}` : '–',
       `${e.launch} s`,
       e.page ? `${e.page} s` : '–',
       e.roundTrip ? 'Yes' : 'No',
@@ -1347,7 +1408,7 @@ renderer.setAnimationLoop((t) => {
         tm.running = false;
         saveStudy();
       }
-      if (panels.session.mesh.visible) panels.session.redraw();
+      if (panels.session.mesh.visible) requestRepaint(panels.session);
     }
     const minute = new Date().getMinutes();
     if (minute !== state.minute) {
@@ -1367,6 +1428,7 @@ renderer.setAnimationLoop((t) => {
   }
   rooms?.tick(dt);
   updatePointers();
+  if (repaint.size) paintQueued();
   renderer.render(scene, camera);
 });
 

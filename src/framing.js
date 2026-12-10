@@ -1,22 +1,26 @@
 // Temporary reading layouts never change the user's room placements.
 // Distances are metres relative to the recentered eye. Keep the lower
 // panel inside the dock's horizontal clearance on either handedness.
+// Jack found 1.2-1.5 m too close in the headset (Dec 10 2026). Reading views
+// now sit about 1.8-1.9 m away, with widths scaled by the same ratio so each
+// screen covers the same angle and text reads the same size.
+export const FOCUS_DISTANCE = 1.8;
 export const pairs = {
   invest: {
-    hero: [0, 0.65, -1.45, 1.84],
-    desk: [0, -0.04, -1.45, 1.58],
+    hero: [0, 0.93, -1.85, 2.35],
+    desk: [0, 0.05, -1.85, 2.02],
   },
   sports: {
-    board: [0, 0.47, -1.51, 1.61],
-    sportsdesk: [0, -0.37, -1.51, 1.57],
+    board: [0, 0.66, -1.85, 1.975],
+    sportsdesk: [0, -0.37, -1.85, 1.925],
   },
   ops: {
-    needs: [-0.84, 0.105, -1.36, 0.96, 0.46],
-    health: [0.515, 0.105, -1.52, 1.61, -0.25],
+    needs: [-0.98, 0.18, -1.59, 1.125, 0.46],
+    health: [0.6, 0.18, -1.78, 1.885, -0.25],
   },
   study: {
-    deck: [-0.535, 0.06, -1.32, 1.12, 0.32],
-    session: [0.595, 0.06, -1.32, 0.98, -0.37],
+    deck: [-0.695, 0.15, -1.716, 1.456, 0.32],
+    session: [0.774, 0.15, -1.716, 1.275, -0.37],
   },
 };
 
@@ -35,7 +39,8 @@ export function previewFrame(room, aspect, paired, focused, scale = 1) {
 // at maximum zoom. Passthrough has no virtual desk to clear.
 export function readingPose(id, aspect, scale, passthrough = false) {
   const wide = ['board', 'health', 'hero', 'desk', 'sportsdesk'].includes(id);
-  const width = (wide ? 1.82 : 1.14) * scale;
+  // 1.82 and 1.14 m at the earlier 1.22 m, kept at the same angular size.
+  const width = ((wide ? 1.82 : 1.14) * scale * FOCUS_DISTANCE) / 1.22;
   const rise = passthrough ? 0.04 : Math.max(0.04, (width * aspect) / 2 - 0.39);
   return { width, rise };
 }
