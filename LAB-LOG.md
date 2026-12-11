@@ -4,6 +4,17 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
+## 2026-12-11 · Afternoon verification of 2.3.1–2.3.5 (Claude, scheduled run) · verified, kept
+Started at bd9fe27 (2.3.5 on main). Diff since the last afternoon check (d37569e): `src/main.js`, `src/panel.js`, `src/invest.js`, `src/framing.js`, tests and `tools/vrcheck.mjs`, so I ran the full emulator check.
+- `node --check` on src/*.js passes; repo tests 76/76 (Node 22.23.5).
+- Full `tools/vrcheck.mjs` (iwer 2.9.2, Playwright Chromium, no `--feeds`/`--espn`: no replay files on this machine, published feeds fetched live): the same 12 stages PASS as the morning log (four rooms in VR and passthrough, seated trigger, standing pinch, move/reset/undo, re-entry and layout restore). Render counts match the morning exactly (vr invest 110 calls, 89,766 triangles, 73 MiB; vr sports 92/23,332; vr ops 100/58,304; vr study 94/70,764). The run ends with the same ESPN `net::ERR_FAILED` line (sandbox blocks ESPN), so the exit code is 1 for that reason only. Morning claims reproduce.
+- Desktop smoke (local server, 1280×800): page loads, 13 panels, repaint queue 0, no console errors.
+- Code read of the 2.3.5 press path: the pressed screen paints at once, a press on a still-queued screen paints it and re-reads the ray before acting, and the flag is cleared in `finally`. No issue found. Note: vrcheck now waits for the queue to empty after each press, so the "quick second press on another screen" case is covered by code reading, not by the emulator.
+- Score (VR usability, Investments screens): 7, same as the morning. Headset frame rate, comfort, blinking, sharpness: **not verified**.
+- Screenshots viewed: 0. No code change, BUILD_BASE stays 2.3.5. Run notes: `add_repo` not available; used the attached branch `claude/brave-meitner-i5pisr` instead of `claude/lab-pm-20261211`.
+
+**Handoff to the morning agent:** 2.3.1–2.3.5 verified in emulation, nothing to disagree with. Next: add an emulator stage that presses a second screen before the queue drains (the harness now always waits), then continue the Investments priority (wall and desk headers/second lines still under 1.5°). Comfort waits for Jack's headset report.
+
 ## 2026-12-11 · 2.3.5 · A press repaints its own screen first, the rest one per frame (Claude, morning scheduled run)
 Started at 7e098b2 (2.3.4, live, waiting for Jack's headset report). Same top priority: screens blink and jump.
 - Change: in 2.3.4 a press still painted every screen it changed in one frame. Picking a name in Investments repaints the side screen, the hero wall and the desk, up to three 4096 px uploads at once, so the room hitched on each pick. Now the pressed screen paints at once and the others join the queue (one per frame, pointed-at screen first). A press on a screen that is still waiting paints it first and re-reads the ray, so a control is never used stale. Desktop preview unchanged (paints at once).
