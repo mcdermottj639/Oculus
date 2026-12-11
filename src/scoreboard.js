@@ -1,6 +1,6 @@
 // ESPN daily boards, team schedules and standings. The score wall and research
 // desk read the same game. The separate NFL archive keeps its own selection.
-import { C, text, roundRect } from './panel.js?v=bd9fe27';
+import { C, text, roundRect } from './panel.js?v=7cb0299';
 import {
   comparisonKey,
   loadComparison,
@@ -11,7 +11,7 @@ import {
   loadTeam,
   todayET,
   shiftDate,
-} from './scorefeed.js?v=bd9fe27';
+} from './scorefeed.js?v=7cb0299';
 
 const names = { nfl: 'NFL', mlb: 'MLB', nba: 'NBA', cfb: 'College football', cbb: 'College basketball' };
 const college = (key) => key === 'cfb' || key === 'cbb';
