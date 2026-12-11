@@ -10,7 +10,7 @@ import { sports, todaysGames } from './slate.js';
 import { makeViews } from './views.js';
 import { buildRooms, SPOTS } from './rooms.js';
 import { FOCUS_DISTANCE, pairs, previewFrame, readingPose } from './framing.js';
-const BUILD_BASE = '2.3.4';
+const BUILD_BASE = '2.3.5';
 const buildId = () => BUILD_BASE;
 const prefix = location.pathname.includes('/lab/') || BUILD_BASE.endsWith('-lab') ? 'shq.lab.' : 'shq.';
 const LAYOUT_KEY = prefix + 'layout.v3',
@@ -450,11 +450,14 @@ function setGoal(p) {
 // headset frames. In a session, repaints wait in this queue and the frame loop
 // draws one per frame, so a minute tick or feed refresh cannot stall the room.
 // The desktop preview still paints at once.
-// A press paints at once: its controls must be current for the next press.
+// A press paints the pressed screen at once. The other screens it changes
+// follow one per frame, and a press on a waiting screen paints it first, so a
+// control is always current when it is used.
 const repaint = new Set();
-let pressing = false;
+let pressing = false,
+  pressed = null;
 function requestRepaint(p) {
-  if (renderer.xr.isPresenting && !pressing) repaint.add(p);
+  if (renderer.xr.isPresenting && !(pressing && p === pressed)) repaint.add(p);
   else {
     repaint.delete(p);
     p.redraw();
@@ -726,14 +729,20 @@ function updatePointers() {
 
 function press(ptr) {
   updatePointers();
+  if (ptr.hit && repaint.delete(ptr.hit.panel)) {
+    ptr.hit.panel.redraw();
+    updatePointers();
+  }
   const h = ptr.hit;
   if (!h || !h.region) return false;
   const a = h.region.action;
   pressing = true;
+  pressed = h.panel;
   try {
     pressAction(a, h, ptr);
   } finally {
     pressing = false;
+    pressed = null;
   }
   return true;
 }
@@ -1486,6 +1495,7 @@ window.__shq = {
     name: 'Skyline',
     build: buildId(),
   }),
+  pending: () => repaint.size,
 };
 Object.assign(window.__shq, { state, panels, dock, live, toggleFocus, enterXR, recenter, renderer, camera });
 Object.defineProperty(window.__shq, 'rooms', { get: () => rooms });

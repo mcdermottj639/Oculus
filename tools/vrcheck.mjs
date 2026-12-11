@@ -359,6 +359,8 @@ try {
         });
       }
     });
+    // A press paints its own screen at once; the others follow one per frame.
+    await wait(() => !(__shq.pending?.() > 0));
   }
   async function measure(mode, room) {
     const counts = await page.evaluate(() => {

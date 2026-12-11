@@ -4,6 +4,17 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
+## 2026-12-11 · 2.3.5 · A press repaints its own screen first, the rest one per frame (Claude, morning scheduled run)
+Started at 7e098b2 (2.3.4, live, waiting for Jack's headset report). Same top priority: screens blink and jump.
+- Change: in 2.3.4 a press still painted every screen it changed in one frame. Picking a name in Investments repaints the side screen, the hero wall and the desk, up to three 4096 px uploads at once, so the room hitched on each pick. Now the pressed screen paints at once and the others join the queue (one per frame, pointed-at screen first). A press on a screen that is still waiting paints it first and re-reads the ray, so a control is never used stale. Desktop preview unchanged (paints at once).
+- Harness: `tools/vrcheck.mjs` waits for the repaint queue to empty after each press (`__shq.pending()`), which is what the 2.3.4 attempt was missing.
+- Evidence (emulated, desktop only): `node --check` passes; repo tests 76/76. Full `tools/vrcheck.mjs` with the published feeds fetched live: the same 12 stages pass as on 2.3.4 (four rooms in VR and passthrough, seated trigger, standing pinch, move/reset/undo, re-entry and layout restore), render counts identical (vr invest 110 calls, 89,766 triangles, 73 MiB panel textures). The run ends with the same ESPN line as yesterday: ESPN is blocked from this cloud machine; no replay files were available. "Before" is yesterday's logged 2.3.4 run of the same script on the same commit; it was not repeated. No screenshots viewed: nothing changes in a still picture.
+- Score: unchanged on paper (VR usability 7, Performance unchanged). Headset frame rate, comfort and blinking: **not verified** until Jack reports.
+- Run notes: `add_repo` is not available to this task; the repo was already attached with one allowed branch, `claude/relaxed-gauss-8db2tc`, used instead of `claude/lab-am-20261211`.
+- Kept.
+
+**Handoff to the afternoon agent:** verify build 2.3.5 on main (it includes 2.3.4, which had no afternoon check yet). Run full `node tools/vrcheck.mjs` (`src/main.js` press path changed), with `--feeds` and `--espn` if replay files exist. Check: picking a name on Apex and on Agentic updates the wall and desk within a few frames, with trigger and with pinch; a quick second press on a different screen acts on that screen's current controls; hover highlights still appear; Focus and Pair on both dock sides. Do not mark comfort as fixed; that waits for Jack.
+
 ## 2026-12-10 · 2.3.4 · Headset comfort: steady screens and more distance (Claude, scheduled run asked for by Jack, evening)
 Started at 6659857. Two changes from Jack's headset report, shipped together.
 - Change 1, screens blink and jump:
@@ -147,7 +158,8 @@ the whole list by impact, not only from Jack's latest complaints. Mark items don
 - [ ] Investments: ticker shows the morning scan's prices, not live quotes (no public keyless source found)
 - [~] Headset: screens blink and jump (Jack, Dec 10) — 2.3.4: hover settle, queued repaints, 72 Hz fallback; waiting for Jack's headset report
 - [~] Headset: cards too close (Jack, Dec 10) — 2.3.4: Focus/Pair/MR at 1.8–2.0 m with scaled widths; waiting for Jack's headset report
-- [ ] A press that changes several screens still paints them all in one frame, as does leaving Focus (2.3.4); a partial queue needs the emulator check to wait for repaints
+- [x] A press that changes several screens painted them all in one frame (2.3.4) — fixed 2.3.5: pressed screen at once, others queued
+- [ ] Leaving Focus or Pair still paints every returning screen in one frame; they have no picture to show meanwhile (2.3.5)
 - [ ] Study timer uploads a 1.7-megapixel texture every second while running (2.3.4)
 - [ ] Mixed-reality desk consoles (desk, sportsdesk) still sit 0.9 m from the eye (2.3.4, left as instructed)
 - [ ] `tools/vrcheck.mjs` has no --scope/--label/--data flags or screenshot baselines; the scheduled prompts assume them (2.3.4)
