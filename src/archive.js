@@ -1,7 +1,7 @@
 // Three linked views over the dated Sports Hub NFL archive.
-import { C, text, roundRect } from './panel.js?v=7e098b2';
-import { live, stamp, isStale, loadLive } from './live.js?v=7e098b2';
-import { formBefore } from './football.js?v=7e098b2';
+import { C, text, roundRect } from './panel.js?v=bd9fe27';
+import { live, stamp, isStale, loadLive } from './live.js?v=bd9fe27';
+import { formBefore } from './football.js?v=bd9fe27';
 
 const clubs = {
   ARI: ['Cardinals', '#ff7892'],

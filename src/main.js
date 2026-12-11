@@ -1,16 +1,16 @@
 // Spatial HQ: four rooms (or mixed reality), each with its own screens showing live data.
 // Plain three.js + WebXR so it runs in Quest Browser, any desktop browser, and future headsets.
 import * as THREE from 'three';
-import { Panel, C, HOVER_SETTLE_MS } from './panel.js?v=7e098b2';
-import { appById } from './content.js?v=7e098b2';
-import { restoreStudy, serializeStudy } from './study.js?v=7e098b2';
-import { live, onLive, loadLive, isStale, stamp } from './live.js?v=7e098b2';
-import { onScores, scorefeed, todayET } from './scorefeed.js?v=7e098b2';
-import { sports, todaysGames } from './slate.js?v=7e098b2';
-import { makeViews } from './views.js?v=7e098b2';
-import { buildRooms, SPOTS } from './rooms.js?v=7e098b2';
-import { FOCUS_DISTANCE, pairs, previewFrame, readingPose } from './framing.js?v=7e098b2';
-const BUILD_BASE = '2.3.4';
+import { Panel, C, HOVER_SETTLE_MS } from './panel.js?v=bd9fe27';
+import { appById } from './content.js?v=bd9fe27';
+import { restoreStudy, serializeStudy } from './study.js?v=bd9fe27';
+import { live, onLive, loadLive, isStale, stamp } from './live.js?v=bd9fe27';
+import { onScores, scorefeed, todayET } from './scorefeed.js?v=bd9fe27';
+import { sports, todaysGames } from './slate.js?v=bd9fe27';
+import { makeViews } from './views.js?v=bd9fe27';
+import { buildRooms, SPOTS } from './rooms.js?v=bd9fe27';
+import { FOCUS_DISTANCE, pairs, previewFrame, readingPose } from './framing.js?v=bd9fe27';
+const BUILD_BASE = '2.3.5';
 const buildId = () => BUILD_BASE;
 const prefix = location.pathname.includes('/lab/') || BUILD_BASE.endsWith('-lab') ? 'shq.lab.' : 'shq.';
 const LAYOUT_KEY = prefix + 'layout.v3',
@@ -450,11 +450,14 @@ function setGoal(p) {
 // headset frames. In a session, repaints wait in this queue and the frame loop
 // draws one per frame, so a minute tick or feed refresh cannot stall the room.
 // The desktop preview still paints at once.
-// A press paints at once: its controls must be current for the next press.
+// A press paints the pressed screen at once. The other screens it changes
+// follow one per frame, and a press on a waiting screen paints it first, so a
+// control is always current when it is used.
 const repaint = new Set();
-let pressing = false;
+let pressing = false,
+  pressed = null;
 function requestRepaint(p) {
-  if (renderer.xr.isPresenting && !pressing) repaint.add(p);
+  if (renderer.xr.isPresenting && !(pressing && p === pressed)) repaint.add(p);
   else {
     repaint.delete(p);
     p.redraw();
@@ -726,14 +729,20 @@ function updatePointers() {
 
 function press(ptr) {
   updatePointers();
+  if (ptr.hit && repaint.delete(ptr.hit.panel)) {
+    ptr.hit.panel.redraw();
+    updatePointers();
+  }
   const h = ptr.hit;
   if (!h || !h.region) return false;
   const a = h.region.action;
   pressing = true;
+  pressed = h.panel;
   try {
     pressAction(a, h, ptr);
   } finally {
     pressing = false;
+    pressed = null;
   }
   return true;
 }
@@ -1486,6 +1495,7 @@ window.__shq = {
     name: 'Skyline',
     build: buildId(),
   }),
+  pending: () => repaint.size,
 };
 Object.assign(window.__shq, { state, panels, dock, live, toggleFocus, enterXR, recenter, renderer, camera });
 Object.defineProperty(window.__shq, 'rooms', { get: () => rooms });
