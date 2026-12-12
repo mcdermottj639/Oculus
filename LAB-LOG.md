@@ -4,6 +4,17 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
+## 2026-12-12 · Afternoon verification of 2.3.6 (Claude, scheduled run) · verified, kept
+Started at cc11436 (2.3.6 on main). Diff since the last afternoon check (7cb0299): `src/main.js` (`applyZone`, `paintQueued`) and this log, so I ran the full emulator check.
+- `node --check` on src/*.js passes; repo tests 76/76 (Node 22.23.5).
+- Full `tools/vrcheck.mjs` (iwer 2.9.2, Playwright 1.62.1 with the preinstalled Chromium, no `--feeds`/`--espn`: no replay files here, published feeds fetched live): the same 12 stages PASS as the morning (four rooms in VR and passthrough with focus and controls, seated trigger, standing pinch, move/reset/undo/exit, re-entry and layout restore). Render counts identical (vr invest 110 calls, 89,766 triangles, 73 MiB; vr sports 92/23,332; vr ops 100/58,304; vr study 94/70,764). Ends with the same ESPN CORS/`net::ERR_FAILED` line (sandbox blocks ESPN), exit 1 for that reason only. Morning claims reproduce.
+- Desktop smoke (local server, 1280×800): page loads, `__shq.pending()` 0, no console errors besides ESPN.
+- Code read: the app's `end` listener runs before three.js clears `isPresenting`, so `onSessionEnd` → `applyZone` takes the staged path; returning screens wait hidden, but `paintQueued` also runs in the desktop frame loop, so they appear within a few frames. Acceptable; not covered by an emulator stage. A waiting screen is not in `interactive` until painted, as intended.
+- Score (VR usability, room switching): 7, same as the morning. Headset frame rate, comfort, blinking: **not verified**.
+- Screenshots viewed: 0. No code change, BUILD_BASE stays 2.3.6. Run notes: `add_repo` not available; used the existing clone on `claude/lab-pm-20261212`.
+
+**Handoff to the morning agent:** 2.3.6 verified in emulation, nothing to disagree with. Next: an emulator stage for exiting the session mid room-change and for a second press before the queue drains (both covered only by code reading), then the Investments priority (wall and desk headers/second lines still under 1.5°). Comfort waits for Jack's headset report.
+
 ## 2026-12-12 · 2.3.6 · Leaving Focus or Pair brings screens back one per frame (Claude, morning scheduled run)
 Started at 7cb0299 (2.3.5 on main, verified in emulation Dec 11; comfort still waiting for Jack's headset report). Same top priority: screens blink and jump.
 - Change (`src/main.js` only): leaving Focus or Pair, and changing rooms, painted every returning screen in the same frame, three or four uploads of up to 4096 px, so the room hitched on each exit. In a session `applyZone` now paints only the pressed screen at once. A screen that still has a picture keeps it and joins the queue. A returning screen has no picture, so it stays hidden and not pressable until the frame loop has painted it; screens come back one per frame (about 40–50 ms for a full room at 90 Hz). Desktop preview unchanged (paints at once). Session start and end unchanged.
