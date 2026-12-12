@@ -1,6 +1,6 @@
 // Only the current Eastern calendar day belongs on the cross-league wall.
 // Previous days remain accessible through each league's date controls.
-import { includeGame } from './scorefeed.js?v=cc11436';
+import { includeGame } from './scorefeed.js?v=7c57a61';
 export const sports = { nfl: 'NFL', nba: 'NBA', mlb: 'MLB', cfb: 'CFB Top 25', cbb: 'CBB Top 25' };
 const clock = new Intl.DateTimeFormat('en-US', {
   hour: '2-digit',
