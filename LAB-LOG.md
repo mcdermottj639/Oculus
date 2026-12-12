@@ -4,6 +4,17 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
+## 2026-12-12 · 2.3.6 · Leaving Focus or Pair brings screens back one per frame (Claude, morning scheduled run)
+Started at 7cb0299 (2.3.5 on main, verified in emulation Dec 11; comfort still waiting for Jack's headset report). Same top priority: screens blink and jump.
+- Change (`src/main.js` only): leaving Focus or Pair, and changing rooms, painted every returning screen in the same frame, three or four uploads of up to 4096 px, so the room hitched on each exit. In a session `applyZone` now paints only the pressed screen at once. A screen that still has a picture keeps it and joins the queue. A returning screen has no picture, so it stays hidden and not pressable until the frame loop has painted it; screens come back one per frame (about 40–50 ms for a full room at 90 Hz). Desktop preview unchanged (paints at once). Session start and end unchanged.
+- Evidence (emulated, desktop only): `node --check` passes; repo tests 76/76. Full `tools/vrcheck.mjs` (iwer 2.9.2, Chromium, published feeds fetched live, no replay files): the same 12 stages PASS as on 2.3.5 (four rooms in VR and passthrough with focus and controls, seated trigger, standing pinch, move/reset/undo, re-entry and layout restore), render counts identical (vr invest 110 calls, 89,766 triangles, 73 MiB; vr ops 100/58,304). The run ends with the same ESPN line as the last three runs (the sandbox blocks ESPN; exit 1 for that reason only). "Before" is the Dec 11 afternoon run of the same script on the same code; not repeated. Desktop smoke at 1280×800: build 2.3.6, 13 panels, 4 visible in Investments, no console errors. Screenshots viewed: 0 (nothing changes in a still picture).
+- Not done: the emulator stage for a quick second press on another screen (afternoon's suggestion). The harness has no direct measure of frame time per exit either.
+- Score: unchanged on paper (VR usability 7, Performance unchanged). Headset frame rate, comfort and blinking: **not verified** until Jack reports.
+- Run notes: `add_repo` not available; used the attached branch `claude/relaxed-gauss-4iksoc` instead of `claude/lab-am-20261212`.
+- Kept.
+
+**Handoff to the afternoon agent:** verify build 2.3.6 on main. Run full `node tools/vrcheck.mjs` (`src/main.js` `applyZone`/`paintQueued` changed). Check in VR and passthrough, with trigger and pinch: leaving Focus and leaving Pair brings back every screen of the room within a few frames and each is pressable once shown; changing rooms from the dock shows all of the new room's screens; exiting the session during a room change leaves the desktop preview with all screens drawn; `__shq.pending()` returns to 0. Do not mark comfort as fixed; that waits for Jack.
+
 ## 2026-12-11 · Afternoon verification of 2.3.1–2.3.5 (Claude, scheduled run) · verified, kept
 Started at bd9fe27 (2.3.5 on main). Diff since the last afternoon check (d37569e): `src/main.js`, `src/panel.js`, `src/invest.js`, `src/framing.js`, tests and `tools/vrcheck.mjs`, so I ran the full emulator check.
 - `node --check` on src/*.js passes; repo tests 76/76 (Node 22.23.5).
@@ -170,7 +181,9 @@ the whole list by impact, not only from Jack's latest complaints. Mark items don
 - [~] Headset: screens blink and jump (Jack, Dec 10) — 2.3.4: hover settle, queued repaints, 72 Hz fallback; waiting for Jack's headset report
 - [~] Headset: cards too close (Jack, Dec 10) — 2.3.4: Focus/Pair/MR at 1.8–2.0 m with scaled widths; waiting for Jack's headset report
 - [x] A press that changes several screens painted them all in one frame (2.3.4) — fixed 2.3.5: pressed screen at once, others queued
-- [ ] Leaving Focus or Pair still paints every returning screen in one frame; they have no picture to show meanwhile (2.3.5)
+- [x] Leaving Focus or Pair painted every returning screen in one frame (2.3.5) — fixed 2.3.6: hidden until painted, one per frame
+- [ ] Entering a session still paints every screen of the room in one frame (2.3.6, once per session)
+- [ ] `tools/vrcheck.mjs` cannot measure frame time around a press or exit, so hitch fixes rest on code reading (2.3.6)
 - [ ] Study timer uploads a 1.7-megapixel texture every second while running (2.3.4)
 - [ ] Mixed-reality desk consoles (desk, sportsdesk) still sit 0.9 m from the eye (2.3.4, left as instructed)
 - [ ] `tools/vrcheck.mjs` has no --scope/--label/--data flags or screenshot baselines; the scheduled prompts assume them (2.3.4)

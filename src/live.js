@@ -1,4 +1,4 @@
-import { footballArchive } from './football.js?v=7cb0299';
+import { footballArchive } from './football.js?v=cc11436';
 // Published read-only feeds. Never fetch Portfolio's private account file.
 // Agentic publishes more than this view requires. Retain only the target fields below.
 const BASE = 'https://mcdermottj639.github.io';

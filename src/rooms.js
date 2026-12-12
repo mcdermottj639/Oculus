@@ -1,6 +1,6 @@
 // All four workspaces share one Skyline shell, environment map and furniture cache.
 import * as THREE from 'three';
-import { MEDIA, buildPenthouse } from './realroom.js?v=7cb0299';
+import { MEDIA, buildPenthouse } from './realroom.js?v=cc11436';
 
 // Where each room's screens live: position, yaw (ry), tilt (rx) and width in metres.
 const arc = (a, r, y, w) => ({ p: [r * Math.sin(a), y, -r * Math.cos(a)], ry: -a, rx: 0, w });

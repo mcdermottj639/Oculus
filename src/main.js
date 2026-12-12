@@ -1,16 +1,16 @@
 // Spatial HQ: four rooms (or mixed reality), each with its own screens showing live data.
 // Plain three.js + WebXR so it runs in Quest Browser, any desktop browser, and future headsets.
 import * as THREE from 'three';
-import { Panel, C, HOVER_SETTLE_MS } from './panel.js?v=7cb0299';
-import { appById } from './content.js?v=7cb0299';
-import { restoreStudy, serializeStudy } from './study.js?v=7cb0299';
-import { live, onLive, loadLive, isStale, stamp } from './live.js?v=7cb0299';
-import { onScores, scorefeed, todayET } from './scorefeed.js?v=7cb0299';
-import { sports, todaysGames } from './slate.js?v=7cb0299';
-import { makeViews } from './views.js?v=7cb0299';
-import { buildRooms, SPOTS } from './rooms.js?v=7cb0299';
-import { FOCUS_DISTANCE, pairs, previewFrame, readingPose } from './framing.js?v=7cb0299';
-const BUILD_BASE = '2.3.5';
+import { Panel, C, HOVER_SETTLE_MS } from './panel.js?v=cc11436';
+import { appById } from './content.js?v=cc11436';
+import { restoreStudy, serializeStudy } from './study.js?v=cc11436';
+import { live, onLive, loadLive, isStale, stamp } from './live.js?v=cc11436';
+import { onScores, scorefeed, todayET } from './scorefeed.js?v=cc11436';
+import { sports, todaysGames } from './slate.js?v=cc11436';
+import { makeViews } from './views.js?v=cc11436';
+import { buildRooms, SPOTS } from './rooms.js?v=cc11436';
+import { FOCUS_DISTANCE, pairs, previewFrame, readingPose } from './framing.js?v=cc11436';
+const BUILD_BASE = '2.3.6';
 const buildId = () => BUILD_BASE;
 const prefix = location.pathname.includes('/lab/') || BUILD_BASE.endsWith('-lab') ? 'shq.lab.' : 'shq.';
 const LAYOUT_KEY = prefix + 'layout.v3',
@@ -466,16 +466,22 @@ function requestRepaint(p) {
 function paintQueued() {
   let pick = null;
   for (const p of repaint) {
-    if (!p.mesh.visible) repaint.delete(p);
+    if (!p.mesh.visible && !p.waiting) repaint.delete(p);
     else if (!pick || (pointers.some((q) => q.hit?.panel === p) && !pointers.some((q) => q.hit?.panel === pick)))
       pick = p;
   }
   if (!pick) return;
   repaint.delete(pick);
   pick.redraw();
+  if (pick.waiting) {
+    pick.waiting = false;
+    pick.mesh.visible = true;
+    interactive.push(pick.mesh);
+  }
 }
 let interactive = [dock.mesh];
 function applyZone({ snap = false } = {}) {
+  const staged = renderer.xr.isPresenting;
   for (const p of Object.values(panels)) {
     const on =
       zoneOf[p.id] === state.dock &&
@@ -487,17 +493,27 @@ function applyZone({ snap = false } = {}) {
         p.mesh.quaternion.copy(p.goal.q);
         p.mesh.scale.setScalar(p.goal.s);
       }
-      // A screen that already has a picture keeps it for a frame or two in the headset.
-      if (snap || !p.mesh.visible || p.canvas.width === 1) {
-        repaint.delete(p);
-        p.redraw();
-      } else requestRepaint(p);
+      // In a session only the pressed screen paints now. A screen that already
+      // has a picture keeps it for a frame or two; a returning screen has none,
+      // so it stays hidden until the frame loop has painted it (one per frame).
+      const blank = !p.mesh.visible || p.canvas.width === 1;
+      if (staged && !(pressing && p === pressed)) {
+        repaint.add(p);
+        p.waiting = blank;
+      } else {
+        p.waiting = false;
+        if (snap || blank) {
+          repaint.delete(p);
+          p.redraw();
+        } else requestRepaint(p);
+      }
     }
     if (!on) {
       repaint.delete(p);
+      p.waiting = false;
       p.release();
     }
-    p.mesh.visible = on;
+    p.mesh.visible = on && !p.waiting;
   }
   syncSportsLabels();
   const presenting = !!state.mode;
