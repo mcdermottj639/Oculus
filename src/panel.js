@@ -35,6 +35,11 @@ export const HOVER_SETTLE_MS = 120;
 const FONT = '"Inter","Segoe UI",system-ui,sans-serif';
 const DISPLAY = '"Space Grotesk","Segoe UI",system-ui,sans-serif';
 
+// Shared scratch canvas for Panel.patch; never uploaded as a texture of its own.
+let scrap = null,
+  scrapCtx = null;
+const spot = new THREE.Vector2();
+
 export class Panel {
   // id: stable key for saved layout. w/h: size in meters. px: canvas width in pixels.
   constructor({ id, w, h, px = 1024, draw, bg = C.glass, radius = 36, grab = true }) {
@@ -114,7 +119,8 @@ export class Panel {
     this.hoverNext = null;
   }
 
-  redraw() {
+  // upload false repaints the canvas only; patch() then sends just the part that changed.
+  redraw(upload = true) {
     const { ctx } = this;
     if (this.canvas.width === 1) {
       this.canvas.width = Math.round(this.lw * this.ss);
@@ -184,7 +190,33 @@ export class Panel {
       this.regions.push({ id: '__focus', x: fx - 10, y: 0, w: fs + 30, h: fs + 30, action: 'focus' });
     }
     this.draw(ctx, this);
-    this.tex.needsUpdate = true;
+    if (upload) this.tex.needsUpdate = true;
+  }
+
+  // Repaint, then upload only the logical rectangle x, y, w, h into the texture
+  // already on the GPU. A clock that changes once a second then costs a small
+  // upload, not the whole screen. Returns false, having done nothing, when the
+  // full texture is not on the GPU yet or a full upload is already due.
+  patch(renderer, x, y, w, h) {
+    const done = renderer.properties.get(this.tex);
+    if (this.canvas.width === 1 || !done.__webglTexture || done.__version !== this.tex.version) return false;
+    this.redraw(false);
+    const x0 = Math.max(0, Math.floor(x * this.ss)),
+      y0 = Math.max(0, Math.floor(y * this.ss)),
+      pw = Math.min(this.canvas.width, Math.ceil((x + w) * this.ss)) - x0,
+      ph = Math.min(this.canvas.height, Math.ceil((y + h) * this.ss)) - y0;
+    if (pw <= 0 || ph <= 0) return true;
+    if (!scrap) {
+      scrap = new THREE.Texture(document.createElement('canvas'));
+      scrapCtx = scrap.image.getContext('2d', { willReadFrequently: true });
+    }
+    scrap.image.width = pw;
+    scrap.image.height = ph;
+    scrapCtx.drawImage(this.canvas, x0, y0, pw, ph, 0, 0, pw, ph);
+    // The texture is stored flipped, so its rows count up from the bottom of the canvas.
+    spot.set(x0, this.canvas.height - y0 - ph);
+    renderer.copyTextureToTexture(spot, scrap, this.tex);
+    return true;
   }
 
   // Register a tappable area. Returns the rect for convenience.

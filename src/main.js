@@ -3,14 +3,14 @@
 import * as THREE from 'three';
 import { Panel, C, HOVER_SETTLE_MS } from './panel.js';
 import { appById } from './content.js';
-import { restoreStudy, serializeStudy } from './study.js';
+import { restoreStudy, serializeStudy, TIMER_RECT } from './study.js';
 import { live, onLive, loadLive, isStale, stamp } from './live.js';
 import { onScores, scorefeed, todayET } from './scorefeed.js';
 import { sports, todaysGames } from './slate.js';
 import { makeViews } from './views.js';
 import { buildRooms, SPOTS } from './rooms.js';
 import { FOCUS_DISTANCE, pairs, previewFrame, readingPose } from './framing.js';
-const BUILD_BASE = '2.3.6';
+const BUILD_BASE = '2.3.7';
 const buildId = () => BUILD_BASE;
 const prefix = location.pathname.includes('/lab/') || BUILD_BASE.endsWith('-lab') ? 'shq.lab.' : 'shq.';
 const LAYOUT_KEY = prefix + 'layout.v3',
@@ -1446,7 +1446,11 @@ renderer.setAnimationLoop((t) => {
         tm.running = false;
         saveStudy();
       }
-      if (panels.session.mesh.visible) requestRepaint(panels.session);
+      // While it runs only the ring and clock change, so send that part alone
+      // (0.25 megapixels, not 1.7). Finishing changes the buttons: full repaint.
+      const ps = panels.session;
+      if (ps.mesh.visible && !(tm.running && !repaint.has(ps) && ps.patch(renderer, ...TIMER_RECT)))
+        requestRepaint(ps);
     }
     const minute = new Date().getMinutes();
     if (minute !== state.minute) {

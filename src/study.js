@@ -152,6 +152,9 @@ function cardBody(c, body) {
     break;
   }
 }
+// The part of the timer screen that changes each second: ring, clock and status line.
+export const TIMER_RECT = [284, 162, 332, 332];
+
 function arc(c, fraction, color) {
   if (fraction <= 0) return;
   c.beginPath();
