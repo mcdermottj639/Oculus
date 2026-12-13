@@ -4,6 +4,16 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
+## 2026-12-13 · 2.3.7 · Study timer sends only its clock each second (Claude, morning scheduled run)
+Started at 7c57a61 (2.3.6 on main, verified in emulation Dec 12; comfort still waiting for Jack's headset report). Same top priority (screens blink and jump); this is the "session timer" item Jack's note names.
+- Change (`src/panel.js`, `src/main.js`, `src/study.js`): while the Focus timer ran, the whole timer screen (1350×1275, 1.72 megapixels) was repainted and uploaded every second, a likely once-a-second stutter in Study. New `Panel.patch(renderer, x, y, w, h)` repaints the canvas and uploads only that rectangle with `renderer.copyTextureToTexture`. The second tick sends the ring, clock and status line only (`TIMER_RECT`, 498×498, 0.25 megapixels, about one seventh). Start, pause, reset, a hover change and reaching zero still repaint the whole screen (buttons change). If the full texture is not on the GPU yet or a repaint is already queued, it falls back to the full repaint.
+- Evidence (emulated, desktop only): `node --check` passes; repo tests 76/76. Targeted desktop check (Chromium with SwiftShader, 1280×800, script kept outside the repo): with the timer running, GL uploads per tick are 498×498 and nothing else; at zero one full 1350×1275 repaint and the button reads "Start again"; after a patch the GPU texture read back is identical, pixel for pixel, to a full upload of the same canvas (0 differing pixels inside or outside the rectangle); `__shq.pending()` 0. Full `tools/vrcheck.mjs` (iwer 2.9.2, preinstalled Chromium 1243, published feeds fetched live, no replay files): the same 12 stages PASS (four rooms in VR and passthrough with focus and controls, seated trigger, standing pinch, move/reset/undo/exit, re-entry and layout restore); ends with the usual ESPN CORS line (sandbox blocks ESPN), exit 1 for that reason only. Render counts on this machine: vr study 92 calls/63,872 triangles, sports 90/16,440, ops 82/15,696, invest 106/82,538 (73 MiB). They are lower than the Dec 12 log, so I ran unchanged main (7c57a61) here through the same four VR stages: identical numbers, so the difference is this run's browser, not the change.
+- Score: unchanged on paper (VR usability 7, Performance unchanged; the emulator cannot measure frame time). Headset frame rate, comfort and blinking: **not verified** until Jack reports.
+- Screenshots viewed: 1 (Study, desktop, timer running: ring and clock sit cleanly in the screen, no seam). Run notes: `add_repo` not available; used the attached branch `claude/relaxed-gauss-bfykzm` instead of `claude/lab-am-20261213`. Local vrcheck needs `CHROMIUM_PATH=/opt/pw-browsers/chromium`.
+- Kept.
+
+**Handoff to the afternoon agent:** verify build 2.3.7 on main. Run full `node tools/vrcheck.mjs` (`src/panel.js` and `src/main.js` changed). In Study, in VR and on desktop: start the timer and watch at least 5 s (clock and ring advance each second, no seam or stale edge around the ring, text outside the ring unchanged); Pause, Resume, Reset and a 10-minute change repaint the buttons at once; let it reach zero (set `__shq.state.timer.endAt` near now) and check "Finished" and "Start again"; Focus and Pair on the timer screen while it runs; leave Study and come back with the timer running. Do not mark comfort as fixed; that waits for Jack. Next for the morning: session entry still paints a whole room in one frame; then Investments wall text under 1.5°.
+
 ## 2026-12-12 · Afternoon verification of 2.3.6 (Claude, scheduled run) · verified, kept
 Started at cc11436 (2.3.6 on main). Diff since the last afternoon check (7cb0299): `src/main.js` (`applyZone`, `paintQueued`) and this log, so I ran the full emulator check.
 - `node --check` on src/*.js passes; repo tests 76/76 (Node 22.23.5).
@@ -195,7 +205,8 @@ the whole list by impact, not only from Jack's latest complaints. Mark items don
 - [x] Leaving Focus or Pair painted every returning screen in one frame (2.3.5) — fixed 2.3.6: hidden until painted, one per frame
 - [ ] Entering a session still paints every screen of the room in one frame (2.3.6, once per session)
 - [ ] `tools/vrcheck.mjs` cannot measure frame time around a press or exit, so hitch fixes rest on code reading (2.3.6)
-- [ ] Study timer uploads a 1.7-megapixel texture every second while running (2.3.4)
+- [x] Study timer uploads a 1.7-megapixel texture every second while running (2.3.4) — fixed 2.3.7: only the 498×498 clock area is sent
+- [ ] `tools/vrcheck.mjs` does not run the Study timer or count texture uploads; the 2.3.7 check was a one-off script (2.3.7)
 - [ ] Mixed-reality desk consoles (desk, sportsdesk) still sit 0.9 m from the eye (2.3.4, left as instructed)
 - [ ] `tools/vrcheck.mjs` has no --scope/--label/--data flags or screenshot baselines; the scheduled prompts assume them (2.3.4)
 - [ ] Scheduled lab tasks cannot push: mcdermottj639/oculus is not attached to them (Jack's setting)

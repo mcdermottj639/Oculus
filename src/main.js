@@ -1,16 +1,16 @@
 // Spatial HQ: four rooms (or mixed reality), each with its own screens showing live data.
 // Plain three.js + WebXR so it runs in Quest Browser, any desktop browser, and future headsets.
 import * as THREE from 'three';
-import { Panel, C, HOVER_SETTLE_MS } from './panel.js?v=7c57a61';
-import { appById } from './content.js?v=7c57a61';
-import { restoreStudy, serializeStudy } from './study.js?v=7c57a61';
-import { live, onLive, loadLive, isStale, stamp } from './live.js?v=7c57a61';
-import { onScores, scorefeed, todayET } from './scorefeed.js?v=7c57a61';
-import { sports, todaysGames } from './slate.js?v=7c57a61';
-import { makeViews } from './views.js?v=7c57a61';
-import { buildRooms, SPOTS } from './rooms.js?v=7c57a61';
-import { FOCUS_DISTANCE, pairs, previewFrame, readingPose } from './framing.js?v=7c57a61';
-const BUILD_BASE = '2.3.6';
+import { Panel, C, HOVER_SETTLE_MS } from './panel.js?v=313f34e';
+import { appById } from './content.js?v=313f34e';
+import { restoreStudy, serializeStudy, TIMER_RECT } from './study.js?v=313f34e';
+import { live, onLive, loadLive, isStale, stamp } from './live.js?v=313f34e';
+import { onScores, scorefeed, todayET } from './scorefeed.js?v=313f34e';
+import { sports, todaysGames } from './slate.js?v=313f34e';
+import { makeViews } from './views.js?v=313f34e';
+import { buildRooms, SPOTS } from './rooms.js?v=313f34e';
+import { FOCUS_DISTANCE, pairs, previewFrame, readingPose } from './framing.js?v=313f34e';
+const BUILD_BASE = '2.3.7';
 const buildId = () => BUILD_BASE;
 const prefix = location.pathname.includes('/lab/') || BUILD_BASE.endsWith('-lab') ? 'shq.lab.' : 'shq.';
 const LAYOUT_KEY = prefix + 'layout.v3',
@@ -1446,7 +1446,11 @@ renderer.setAnimationLoop((t) => {
         tm.running = false;
         saveStudy();
       }
-      if (panels.session.mesh.visible) requestRepaint(panels.session);
+      // While it runs only the ring and clock change, so send that part alone
+      // (0.25 megapixels, not 1.7). Finishing changes the buttons: full repaint.
+      const ps = panels.session;
+      if (ps.mesh.visible && !(tm.running && !repaint.has(ps) && ps.patch(renderer, ...TIMER_RECT)))
+        requestRepaint(ps);
     }
     const minute = new Date().getMinutes();
     if (minute !== state.minute) {

@@ -1,7 +1,7 @@
 // FP513 progress lives on this device. Missed review filters the same queue,
 // so a grade counts once whether it came from the full deck or a retry.
-import { courses, loadBank, restorePractice, roundFor } from './studybank.js?v=7c57a61';
-import { CARDS } from './content.js?v=7c57a61';
+import { courses, loadBank, restorePractice, roundFor } from './studybank.js?v=313f34e';
+import { CARDS } from './content.js?v=313f34e';
 
 const ids = () => CARDS.map((_, i) => i);
 const isCard = (i) => Number.isInteger(i) && i >= 0 && i < CARDS.length;
@@ -152,6 +152,9 @@ function cardBody(c, body) {
     break;
   }
 }
+// The part of the timer screen that changes each second: ring, clock and status line.
+export const TIMER_RECT = [284, 162, 332, 332];
+
 function arc(c, fraction, color) {
   if (fraction <= 0) return;
   c.beginPath();
