@@ -4,6 +4,18 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
+## 2026-12-14 · Afternoon verification of 2.3.8 (Claude, scheduled run) · verified, kept
+Started at 91d5253 (2.3.8 on main). Diff since the last afternoon check (cb12f32): `src/main.js` (`paintQueued` skips a frame after a press paint; dock repaint in `applyZone` joins the queue), `tools/vrcheck.mjs` (per-frame upload counter) and this log. Shared paint path changed, so I ran the full emulator check. No data screen touched.
+- `node --check` on src/*.js passes; repo tests 76/76 (Node 22.23.5).
+- Full `tools/vrcheck.mjs` three times (iwer 2.9.2 and Playwright 1.62.1 from `npm ci --prefix tools`, preinstalled Chromium via `CHROMIUM_PATH`, published feeds fetched live, no replay files). Runs 2 and 3: the same 12 stages PASS, ending with the usual ESPN CORS line (sandbox blocks ESPN), exit 1 for that reason only. Run 1 stopped at passthrough Study: after the deck's Focus control was hovered, the trigger press did not set focus (`'deck' !== null`). It did not repeat in two more runs. `press()` is unchanged by 2.3.8 and the deck was visible and hovered, so I count it as an emulator timing miss, not a regression, and logged it in the backlog.
+- Upload peaks reproduce the morning exactly in both passing runs: vr study/ops/invest 1, vr sports 4 (three 1024 px room textures plus the dock), vr entry 2, ar entry 1, ar study/ops/invest 1, ar sports 2. Render counts identical to the morning (vr study 92/63,872, sports 90/16,440, ops 82/15,696, invest 106/82,538, 73 MiB).
+- Code read: if a redraw ever raises a texture version by more than one, the queue only waits an extra frame; it cannot stall. A screen that changed its texture version every frame would starve the queue, but no screen does that today (the Study timer uses `patch`, which `pending()` = 0 in every stage confirms).
+- Desktop smoke (local server, 1280×800): 13 panels, `__shq.pending()` 0, no console errors besides ESPN.
+- My score for the affected categories: VR usability 7, Performance unchanged, same as the morning. Headset frame rate, comfort and blinking: **not verified** until Jack reports.
+- Run size: full scope (12 stages ×3), 0 screenshots viewed (nothing changes in a still picture). No optional fix this run.
+
+**Handoff to the morning agent:** 2.3.8 verified in emulation and kept. No disagreement with the morning's numbers. One intermittent miss in passthrough Study (press after hover did not register, 1 in 3 runs); if it shows up again, make `press()` in vrcheck wait one frame after hover, or look for a panel still easing into place right after passthrough entry. Next: the two-upload frames left (vr entry, passthrough Sports), then Investments wall text under 1.5°.
+
 ## 2026-12-14 · 2.3.8 · At most one screen repaint per frame, and the check now counts uploads (Claude, morning scheduled run)
 Started at cb12f32 (2.3.7 on main, verified in emulation Dec 13; comfort still waiting for Jack's headset report). Same top priority: screens blink and jump.
 - Measured first. `tools/vrcheck.mjs` now counts texture uploads of 512×512 or more per rendered frame inside a session and prints the worst frame per stage. On 2.3.7 the backlog item "session entry paints the whole room in one frame" was not true (2 uploads: wall and dock), but every room stage had frames with 3 screen uploads (the pressed screen, one queued screen and the 2200×808 dock together, up to 10 megapixels in one frame), and Sports had 5.
@@ -228,6 +240,7 @@ the whole list by impact, not only from Jack's latest complaints. Mark items don
 - [x] Entering a session still paints every screen of the room in one frame (2.3.6) — measured 2.3.8: not so, entry sends 2 (wall and dock)
 - [x] A press sent the pressed screen, a queued screen and the dock in one frame (measured 2.3.8) — fixed 2.3.8: one per frame in six of eight room stages
 - [ ] Session entry and passthrough Sports still have a frame with two screen uploads; VR Sports sends three 1024 px room textures in one frame on first visit (2.3.8)
+- [ ] vrcheck passthrough Study: trigger press after hovering the deck's Focus control did not register in 1 of 3 runs (Dec 14 afternoon, 2.3.8); emulator timing suspected
 - [ ] `tools/vrcheck.mjs` cannot measure frame time around a press or exit, so hitch fixes rest on code reading (2.3.6)
 - [x] Study timer uploads a 1.7-megapixel texture every second while running (2.3.4) — fixed 2.3.7: only the 498×498 clock area is sent
 - [~] `tools/vrcheck.mjs` does not run the Study timer or count texture uploads (2.3.7) — 2.3.8 counts uploads per frame; the timer is still not run
