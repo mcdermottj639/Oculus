@@ -4,6 +4,17 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
+## 2026-12-14 · 2.3.8 · At most one screen repaint per frame, and the check now counts uploads (Claude, morning scheduled run)
+Started at cb12f32 (2.3.7 on main, verified in emulation Dec 13; comfort still waiting for Jack's headset report). Same top priority: screens blink and jump.
+- Measured first. `tools/vrcheck.mjs` now counts texture uploads of 512×512 or more per rendered frame inside a session and prints the worst frame per stage. On 2.3.7 the backlog item "session entry paints the whole room in one frame" was not true (2 uploads: wall and dock), but every room stage had frames with 3 screen uploads (the pressed screen, one queued screen and the 2200×808 dock together, up to 10 megapixels in one frame), and Sports had 5.
+- Change (`src/main.js`): the queue now skips a frame in which a press already painted a screen (it compares the sum of the screens' texture versions with the last frame), and the dock's repaint in `applyZone` joins the queue in a session unless the dock is the screen pressed. Desktop preview unchanged (paints at once).
+- Evidence (emulated, desktop only; iwer 2.9.2, Chromium 1243 with `CHROMIUM_PATH`, published feeds fetched live, no replay files). Worst frame, screen uploads, before → after: vr study 3 → 1, vr ops 3 → 1, vr invest 3 → 1, ar study 3 → 1, ar ops 3 → 1, ar invest 3 → 1, ar sports 3 → 2, vr sports 5 → 4 (three of them 1024×1024 room textures, once per room), session entry 2 → 2. Total uploads per stage unchanged within a few, so nothing is painted more often. Same 12 stages PASS before and after; render counts identical (vr study 92/63,872, sports 90/16,440, ops 82/15,696, invest 106/82,538, 73 MiB). Both runs end with the usual ESPN CORS lines (sandbox blocks ESPN), exit 1 for that reason only. `node --check` passes; repo tests 76/76. The check now fails if more than two screens upload in one frame.
+- Score: unchanged on paper (VR usability 7, Performance unchanged; upload counts are work, not frame time). Headset frame rate, comfort and blinking: **not verified** until Jack reports.
+- Screenshots viewed: 0 (nothing changes in a still picture). Full regression ran (Monday, and `src/main.js` changed). Run notes: `--scope/--label` flags still do not exist, so "before" and "after" were two full runs.
+- Kept.
+
+**Handoff to the afternoon agent:** verify build 2.3.8 on main. Run full `CHROMIUM_PATH=/opt/pw-browsers/chromium node tools/vrcheck.mjs` (`src/main.js` `paintQueued`/`applyZone` changed) and read the `uploads` lines: every room stage except Sports should peak at 1, none above 2 screens. Check in VR and passthrough, with trigger and pinch: after a room change, Focus, Pair and their exits the dock shows the right room and buttons within a few frames and is pressable; a quick second press on the dock right after a room change works; `__shq.pending()` returns to 0; desktop preview dock and menu unchanged. Do not mark comfort as fixed; that waits for Jack. Next for the morning: the two-upload frames left (session entry, passthrough Sports), then Investments wall text under 1.5°.
+
 ## 2026-12-13 · Afternoon verification of 2.3.7 (Claude, scheduled run) · verified, kept
 Started at 313f34e (2.3.7 on main). Diff since the last afternoon check (7c57a61): `src/panel.js` (new `Panel.patch`, `redraw(upload)`), `src/main.js` (timer tick sends `TIMER_RECT` only), `src/study.js` (`TIMER_RECT`) and this log, so I ran the full emulator check.
 - `node --check` on src/*.js passes; repo tests 76/76 (Node 22.23.5).
@@ -214,10 +225,12 @@ the whole list by impact, not only from Jack's latest complaints. Mark items don
 - [~] Headset: cards too close (Jack, Dec 10) — 2.3.4: Focus/Pair/MR at 1.8–2.0 m with scaled widths; waiting for Jack's headset report
 - [x] A press that changes several screens painted them all in one frame (2.3.4) — fixed 2.3.5: pressed screen at once, others queued
 - [x] Leaving Focus or Pair painted every returning screen in one frame (2.3.5) — fixed 2.3.6: hidden until painted, one per frame
-- [ ] Entering a session still paints every screen of the room in one frame (2.3.6, once per session)
+- [x] Entering a session still paints every screen of the room in one frame (2.3.6) — measured 2.3.8: not so, entry sends 2 (wall and dock)
+- [x] A press sent the pressed screen, a queued screen and the dock in one frame (measured 2.3.8) — fixed 2.3.8: one per frame in six of eight room stages
+- [ ] Session entry and passthrough Sports still have a frame with two screen uploads; VR Sports sends three 1024 px room textures in one frame on first visit (2.3.8)
 - [ ] `tools/vrcheck.mjs` cannot measure frame time around a press or exit, so hitch fixes rest on code reading (2.3.6)
 - [x] Study timer uploads a 1.7-megapixel texture every second while running (2.3.4) — fixed 2.3.7: only the 498×498 clock area is sent
-- [ ] `tools/vrcheck.mjs` does not run the Study timer or count texture uploads; the 2.3.7 check was a one-off script (2.3.7)
+- [~] `tools/vrcheck.mjs` does not run the Study timer or count texture uploads (2.3.7) — 2.3.8 counts uploads per frame; the timer is still not run
 - [ ] Mixed-reality desk consoles (desk, sportsdesk) still sit 0.9 m from the eye (2.3.4, left as instructed)
 - [ ] `tools/vrcheck.mjs` has no --scope/--label/--data flags or screenshot baselines; the scheduled prompts assume them (2.3.4)
 - [ ] Scheduled lab tasks cannot push: mcdermottj639/oculus is not attached to them (Jack's setting)

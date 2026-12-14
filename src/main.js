@@ -10,7 +10,7 @@ import { sports, todaysGames } from './slate.js';
 import { makeViews } from './views.js';
 import { buildRooms, SPOTS } from './rooms.js';
 import { FOCUS_DISTANCE, pairs, previewFrame, readingPose } from './framing.js';
-const BUILD_BASE = '2.3.7';
+const BUILD_BASE = '2.3.8';
 const buildId = () => BUILD_BASE;
 const prefix = location.pathname.includes('/lab/') || BUILD_BASE.endsWith('-lab') ? 'shq.lab.' : 'shq.';
 const LAYOUT_KEY = prefix + 'layout.v3',
@@ -463,14 +463,28 @@ function requestRepaint(p) {
     p.redraw();
   }
 }
+// Every full repaint raises its texture version. If the sum moved since the
+// last frame, a press already painted a screen in this frame, so the queue
+// waits: never more than one screen is sent to the headset per frame.
+let paintedSum = 0;
+const paintSum = () => Object.values(panels).reduce((n, p) => n + p.tex.version, dock.tex.version);
 function paintQueued() {
+  const sum = paintSum();
+  if (sum !== paintedSum) {
+    paintedSum = sum;
+    return;
+  }
+  paintedSum = sum + 1;
   let pick = null;
   for (const p of repaint) {
     if (!p.mesh.visible && !p.waiting) repaint.delete(p);
     else if (!pick || (pointers.some((q) => q.hit?.panel === p) && !pointers.some((q) => q.hit?.panel === pick)))
       pick = p;
   }
-  if (!pick) return;
+  if (!pick) {
+    paintedSum = sum;
+    return;
+  }
   repaint.delete(pick);
   pick.redraw();
   if (pick.waiting) {
@@ -528,7 +542,8 @@ function applyZone({ snap = false } = {}) {
   dock.mesh.position.set(side * 0.7, 0.65, -0.46);
   dock.mesh.rotation.set(-0.58, -side * 0.99, 0, 'YXZ');
   dock.mesh.visible = presenting;
-  dock.redraw();
+  // In a session the dock waits its turn too, unless it is the screen being pressed.
+  requestRepaint(dock);
   rig.updateMatrixWorld(true);
   updateFlat();
   syncMenu();
@@ -1471,6 +1486,7 @@ renderer.setAnimationLoop((t) => {
   rooms?.tick(dt);
   updatePointers();
   if (repaint.size) paintQueued();
+  else paintedSum = paintSum();
   renderer.render(scene, camera);
 });
 

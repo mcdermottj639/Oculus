@@ -239,6 +239,43 @@ try {
     };
   });
 
+  // Count screen-sized texture uploads per rendered frame inside a session. Several in one
+  // frame is a visible hitch in the headset. This counts work; it does not time it.
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype,
+      log = new Map();
+    const note = (w, h) => {
+      const r = window.__shq?.renderer;
+      if (!r?.xr.isPresenting || !(w * h >= 512 * 512)) return;
+      const f = r.info.render.frame;
+      log.set(f, [...(log.get(f) || []), w + 'x' + h]);
+    };
+    const size = (a, i) => (a.length >= i + 5 ? [a[i], a[i + 1]] : [a[a.length - 1]?.width, a[a.length - 1]?.height]);
+    const { texImage2D, texSubImage2D } = gl;
+    gl.texImage2D = function (...a) {
+      note(...size(a, 3));
+      return texImage2D.apply(this, a);
+    };
+    gl.texSubImage2D = function (...a) {
+      note(...size(a, 4));
+      return texSubImage2D.apply(this, a);
+    };
+    // Largest number of big uploads in one frame since the last call, with their sizes.
+    window.uploadPeak = () => {
+      const worst = [...log.values()].reduce((m, v) => (v.length > m.length ? v : m), []);
+      const total = [...log.values()].reduce((n, v) => n + v.length, 0);
+      log.clear();
+      return { peak: worst.length, sizes: worst, total };
+    };
+  });
+  async function uploads(label) {
+    const u = await page.evaluate(() => uploadPeak());
+    console.log('uploads', label, JSON.stringify(u));
+    // Room art (1024 px) arrives once per room. Screens and the dock must not stack up.
+    const screens = u.sizes.filter((s) => s !== '1024x1024').length;
+    assert(screens <= 2, 'More than two screens uploaded in one frame during ' + label);
+  }
+
   // Synchronize input with rendered frames, including software renderers that run below 1 fps.
   const wait = (fn, arg) => page.waitForFunction(fn, arg, { polling: 50 });
   async function frames(n) {
@@ -291,6 +328,7 @@ try {
     });
     assert(Math.abs(heights[0]) < 0.005, 'Room floor moved during calibration');
     assert(Math.abs(heights[1] - (mode === 'vr' ? 0 : 0.45)) < 0.005, 'Panel height did not follow eye height');
+    await uploads(mode + ' entry');
   }
   // Aim at the center of the actual panel hit region, then operate IWER's input.
   // No synthetic click handlers or direct app actions are used inside XR.
@@ -905,6 +943,7 @@ try {
       await focus(mode, room);
       await pair(mode, room);
       await exercise[room](mode);
+      await uploads(mode + ' ' + room);
       console.log('PASS', mode, room, 'focus and controls');
     }
     if (sportsOnly) {
