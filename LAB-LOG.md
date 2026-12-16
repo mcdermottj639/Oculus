@@ -4,6 +4,16 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
+## 2026-12-16 · 2.3.9 · Market wall text at 1.5° in the stock view (Claude, morning scheduled run)
+Started at 7a839fa (2.3.8 on main, verified in emulation Dec 14; no Dec 15 entries in this log). The blink work (2.3.4–2.3.8) is live and verified in emulation and waits only for Jack's headset report, so this run went back to the priority order: Investments, wall text under the 1.5° rule.
+- Change (`src/invest.js` only): in the wall's stock view (closes chart, SPY comparison, plan levels) the body text and buttons are now 47 px, which is 1.5° from the room centre (3.9 m of arc over 2200 px at 3.2 m, 0.032° per px). Before they were 33–42 px (1.05–1.34°). Left column re-spaced (ticker 100 px, price 80 px, two name lines still fit). Control buttons resized to their words; "Compare SPY" is now "vs SPY" and the back button reads "‹ Apex paper Nov 30" so both fit. The source timestamp in the top row is 47 px too and keeps its stale colour. Wall buttons now shrink a long title instead of trimming it. Two long notes were shortened so they fit without trimming.
+- Not changed: the four level tags right of the chart (label 32 px, value 42 px = 1.0°/1.34°). Four tags fill the chart height, so bigger text needs a new layout. The stale line "Stale · Scan price · Dec 11" shrinks to 42 px to fit its column. The Returns view and the allocation/paper summary walls are untouched.
+- Evidence (emulated, desktop only; system fonts, published feeds fetched live Dec 16, paper feed flagged stale on screen as it should be). A script drew five wall states (paper position closes, SPY comparison, plan view, Agentic name, radar name) and read every text call: sizes under 47 px before 32–42 in all five; after only the tags and the one fitted stale line. No trimmed text, no overlapping text boxes, nothing off the canvas. `node --check` passes; repo tests 76/76. Full `tools/vrcheck.mjs` once after the change (iwer 2.9.2, Chromium via `CHROMIUM_PATH`): the same 12 stages PASS including "vr invest focus and controls" and "ar invest focus and controls"; render counts identical to 2.3.8 (vr invest 106 calls / 82,538 triangles / 73 MiB); upload peaks unchanged (invest 1). Exit 1 only for the usual ESPN CORS lines. Desktop preview loads; the one console 404 is the same before and after.
+- Score (screen readability, wall stock view only): 7 → 7.5/10, desktop evidence only. Other categories unchanged; best build entry unchanged. Headset sharpness, comfort and frame rate: **not verified**.
+- Screenshots viewed: 2 (wall canvas, closes view and Agentic plan view). Full emulator run once, after only (no --scope flag exists; before numbers are the Dec 14 log's). Kept.
+
+**Handoff to the afternoon agent:** verify build 2.3.9 on main (`src/invest.js` only). In the Investments room, wall stock view, with trigger and pinch: Closes / Plan / Returns, 5D / 21D / 63D and "vs SPY" each still switch the chart; the back button returns to the allocation or paper summary; "Research desk" opens the desk; picking a date or a level tag still opens details. Check a name with a two-line sector and one with Returns available (all three view buttons plus the timestamp must fit in the top row; the timestamp must still show and turn red when stale). Run `CHROMIUM_PATH=/opt/pw-browsers/chromium node tools/vrcheck.mjs` and expect the same 12 PASS and vr invest 106 / 82,538. Fonts differ on the site (Inter): look once at the published wall for any button text that shrank visibly. Next for the morning: level tags on the wall to 1.5°, then the Returns view and summary walls.
+
 ## 2026-12-14 · Afternoon verification of 2.3.8 (Claude, scheduled run) · verified, kept
 Started at 91d5253 (2.3.8 on main). Diff since the last afternoon check (cb12f32): `src/main.js` (`paintQueued` skips a frame after a press paint; dock repaint in `applyZone` joins the queue), `tools/vrcheck.mjs` (per-frame upload counter) and this log. Shared paint path changed, so I ran the full emulator check. No data screen touched.
 - `node --check` on src/*.js passes; repo tests 76/76 (Node 22.23.5).
@@ -228,7 +238,7 @@ the whole list by impact, not only from Jack's latest complaints. Mark items don
 - [ ] Rooms feel like the same room with different backgrounds (Jack, Dec 3)
 - [ ] Lighting flat and dark; no real shadows (Jack, Dec 3; shadow maps tried and failed)
 - [x] Cloud screenshots can't load live data; replay it (see Dec 3 evening entry) — done 1.5.0 (replayed from a read-only clone of the published files)
-- [~] Investments: body text 1.0–1.4° and small labels 0.9–1.0° on the wall and side screens, under the 1.5° rule (1.5.0) — 2.3.1: side-screen values and tickers 1.5–1.8°; headers and second lines 1.15–1.43°; wall not yet done
+- [~] Investments: body text 1.0–1.4° and small labels 0.9–1.0° on the wall and side screens, under the 1.5° rule (1.5.0) — 2.3.1: side-screen values and tickers 1.5–1.8°; headers and second lines 1.15–1.43°; 2.3.9: wall stock view at 1.5° except the level tags
 - [ ] Investments: Agentic Performance and Activity are locked; the encrypted reader is not built (1.5.0)
 - [ ] Investments: only the first paper batch has stored daily bars; the second shows levels only (data, not code)
 - [ ] Investments: mixed-reality layout of the four new screens is untested (1.5.0)
@@ -239,6 +249,8 @@ the whole list by impact, not only from Jack's latest complaints. Mark items don
 - [x] Leaving Focus or Pair painted every returning screen in one frame (2.3.5) — fixed 2.3.6: hidden until painted, one per frame
 - [x] Entering a session still paints every screen of the room in one frame (2.3.6) — measured 2.3.8: not so, entry sends 2 (wall and dock)
 - [x] A press sent the pressed screen, a queued screen and the dock in one frame (measured 2.3.8) — fixed 2.3.8: one per frame in six of eight room stages
+- [ ] Investments wall: level tags are 1.0°/1.34° and fill the chart height; Returns view and summary walls still have 33–44 px text (2.3.9)
+- [ ] Investments wall: with one name line there is an empty line under the name; a short paper history (4 closes) leaves the chart mostly empty (2.3.9)
 - [ ] Session entry and passthrough Sports still have a frame with two screen uploads; VR Sports sends three 1024 px room textures in one frame on first visit (2.3.8)
 - [ ] vrcheck passthrough Study: trigger press after hovering the deck's Focus control did not register in 1 of 3 runs (Dec 14 afternoon, 2.3.8); emulator timing suspected
 - [ ] `tools/vrcheck.mjs` cannot measure frame time around a press or exit, so hitch fixes rest on code reading (2.3.6)

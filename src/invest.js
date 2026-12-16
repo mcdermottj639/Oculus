@@ -21,6 +21,9 @@ const short = (iso) => String(iso || '').slice(0, 10);
 const srcDate = (key) => (isStale(key) ? 'Stale · ' : '') + date(live[key]?.data?.asOf);
 const muted = 'rgba(172,205,236,.08)';
 const font = '"Inter","Segoe UI",system-ui,sans-serif';
+// Wall body text: 47 px is 1.5° from the room centre (3.9 m of arc over 2200 px at 3.2 m).
+const WALL = 47,
+  SPY_W = 196;
 
 function label(ctx, s, x, y, size, color = C.ink, max, align = 'left', bold = false) {
   text(ctx, String(s), x, y, { size, weight: bold ? 600 : 500, color, max, align, display: size >= 60 });
@@ -51,6 +54,11 @@ function button(p, id, x, y, w, h, title, action, accent = C.ink, active = false
   const c = p.ctx,
     hot = p.isHovered(id);
   box(c, x, y, w, h, hot ? '#365168' : active ? accent : muted);
+  // Wall buttons shrink a long title a little instead of trimming it.
+  if (size >= WALL) {
+    c.font = '600 ' + size + 'px ' + font;
+    size = Math.min(size, Math.floor((size * (w - 14)) / (c.measureText(title).width || 1)));
+  }
   label(
     c,
     title,
@@ -70,17 +78,17 @@ function fitValue(c, value, x, y, size, color, max, align = 'left', bold = true)
   const width = c.measureText(value).width;
   label(c, value, x, y, Math.min(size, Math.floor((size * max) / (width || 1))), color, undefined, align, bold);
 }
-function stampAt(c, key, x, y, w, prefix = '') {
+function stampAt(c, key, x, y, w, prefix = '', size = 35) {
   if (live[key]?.state !== 'ok') return;
   const value = srcDate(key);
-  c.font = '500 35px ' + font;
+  c.font = '500 ' + size + 'px ' + font;
   const full = prefix + value;
   fitValue(
     c,
     c.measureText(full).width <= w ? full : value,
     x,
     y,
-    35,
+    size,
     isStale(key) ? C.blocked : SUB,
     w,
     'right',
@@ -317,13 +325,14 @@ export function makeInvestViews({ state, act }) {
     ];
     if (choices.length > 1)
       for (const [id, title] of choices) {
+        const w = id === 'returns' ? 208 : id === 'daily' ? 184 : 134;
         button(
           p,
           'view-' + id,
           x,
           78,
-          169,
-          74,
+          w,
+          78,
           title,
           () => {
             state.chart = id;
@@ -334,18 +343,20 @@ export function makeInvestViews({ state, act }) {
           },
           s.color,
           s.mode === id,
+          WALL,
         );
-        x += 180;
+        x += w + 10;
       }
     if (s.mode === 'daily') {
       for (const n of [5, 21, 63]) {
+        const w = n === 5 ? 98 : 120;
         button(
           p,
           'chart-' + n,
           x,
           78,
-          140,
-          74,
+          w,
+          78,
           n + 'D',
           () => {
             state.range = n;
@@ -355,8 +366,9 @@ export function makeInvestViews({ state, act }) {
           },
           s.color,
           state.range === n,
+          WALL,
         );
-        x += 152;
+        x += w + 10;
       }
       if (s.canCompare)
         button(
@@ -364,9 +376,9 @@ export function makeInvestViews({ state, act }) {
           'chart-spy',
           x,
           78,
-          252,
-          74,
-          s.compare ? 'SPY on' : 'Compare SPY',
+          SPY_W,
+          78,
+          s.compare ? 'SPY on' : 'vs SPY',
           () => {
             state.compare = !s.compare;
             state.read = null;
@@ -375,16 +387,17 @@ export function makeInvestViews({ state, act }) {
           },
           SPY,
           s.compare,
-          34,
+          WALL,
         );
     }
     stampAt(
       p.ctx,
       s.src,
       2118,
-      126,
-      2110 - x - (s.canCompare ? 258 : 0),
+      132,
+      2106 - x - (s.mode === 'daily' && s.canCompare ? SPY_W + 10 : 0),
       s.src === 'agentic' ? 'Plan · ' : 'Paper scan · ',
+      WALL,
     );
   }
   // Anchor labels to their actual price but separate hit boxes vertically.
@@ -521,8 +534,8 @@ export function makeInvestViews({ state, act }) {
             ? 'Planned levels at ' + date(s.kind === 'pos' ? s.raw.cohort : s.asOf)
             : 'No daily history available',
         L,
-        242,
-        38,
+        246,
+        WALL,
         SUB,
       );
       const axis = R - 118;
@@ -553,7 +566,7 @@ export function makeInvestViews({ state, act }) {
             money(ref),
           L,
           330,
-          39,
+          WALL,
           SUB,
           920,
         );
@@ -561,20 +574,20 @@ export function makeInvestViews({ state, act }) {
           const y = 399 + i * 85,
             id = 'distance-' + key;
           if (p.isHovered(id) || state.read === id) box(c, L - 12, y - 40, 956, 80, muted);
-          label(c, title, L, y + 14, 38, SUB);
+          label(c, title, L, y + 16, WALL, SUB);
           if (ok(v)) {
-            const w = (528 * Math.abs(v)) / limit;
-            box(c, L + 194, y - 17, 528, 34, GRID, 5);
-            if (w > 0) box(c, L + 194, y - 17, w, 34, color, Math.min(w / 2, 5));
+            const w = (482 * Math.abs(v)) / limit;
+            box(c, L + 240, y - 17, 482, 34, GRID, 5);
+            if (w > 0) box(c, L + 240, y - 17, w, 34, color, Math.min(w / 2, 5));
             p.region(id, L - 12, y - 40, 956, 80, () => inspectFromWall('distance-' + key));
           }
           label(c, signed(v), L + 933, y + 16, 48, color, 198, 'right', true);
         });
-        label(c, 'Reward / risk', L, 588, 42, C.ink);
-        label(c, ok(rr) ? num(rr, 2) + '×' : '—', L + 341, 594, 62, C.ink, 391, 'left', true);
+        label(c, 'Reward / risk', L, 590, WALL, C.ink);
+        label(c, ok(rr) ? num(rr, 2) + '×' : '—', L + 360, 594, 62, C.ink, 391, 'left', true);
       }
       tags(p, s, marks, Y, R, T, B);
-      label(c, 'Select a level for details.', L, 687, 38, SUB);
+      label(c, 'Select a level for details.', L, 700, WALL, SUB);
       return;
     }
     for (let i = 0; i <= 4; i++) line(c, L, T + (i * (B - T)) / 4, R, T + (i * (B - T)) / 4);
@@ -631,24 +644,25 @@ export function makeInvestViews({ state, act }) {
       p.region('bar-' + i, start, T, end - start, B - T, () => inspectFromWall('bar:' + b.date));
       if (p.isHovered('bar-' + i)) dot(c, X(i), Y(val(b)), C.ink, 13);
     });
-    label(c, date(first.date), L, 639, 35, SUB);
-    label(c, date(last.date), R, 639, 35, SUB, 350, 'right');
-    label(
+    label(c, date(first.date), L, 646, WALL, SUB);
+    label(c, date(last.date), R, 646, WALL, SUB, 350, 'right');
+    fitValue(
       c,
-      rows.length + (s.compare ? ' matched closes · return from first date' : ' closes · select a date'),
+      rows.length + (s.compare ? ' matched closes · % from first' : ' closes · select a date'),
       (L + R) / 2,
-      639,
-      33,
+      646,
+      WALL,
       SUB,
-      660,
+      R - L - 360,
       'center',
+      false,
     );
     const info = s.touch
-      ? 'Low crossed stop · ' + date(s.touch.date) + ' · ' + money(s.touch.low) + ' · exit unconfirmed'
+      ? 'Low crossed stop ' + date(s.touch.date) + ' · ' + money(s.touch.low) + ' · exit unconfirmed'
       : s.compare
-        ? 'SPY and ' + s.sym + ' use the same dates. Turn SPY off for plan levels.'
+        ? 'Same dates for both · turn SPY off for plan levels'
         : s.planLabel + '   ' + money(s.plan) + '   ·   ' + date(s.planDay);
-    label(c, info, L, 706, 38, s.touch ? C.blocked : SUB, 1190);
+    fitValue(c, info, L, 710, WALL, s.touch ? C.blocked : SUB, 1150, 'left', false);
   }
   // Keep portfolio navigation separate from the pinned stock and its inspection state.
   const mapColors = [
@@ -864,30 +878,30 @@ export function makeInvestViews({ state, act }) {
     const s = current();
     if (!s) return missing(c, p);
     if (s.missingDay) return missingDay(c, p, s);
-    button(p, 'show-desk', 1860, 643, 288, 78, 'Research desk', () => act.focusPanel('desk'));
+    button(p, 'show-desk', 1780, 647, 368, 78, 'Research desk', () => act.focusPanel('desk'), C.ink, false, WALL);
     const agentic = s.kind === 'agentic';
     const title = agentic
       ? '‹ Agentic allocation'
       : s.kind === 'pos'
-        ? '‹ Apex paper · ' + date(s.raw.cohort)
+        ? '‹ Apex paper ' + date(s.raw.cohort)
         : '‹ Apex paper · Radar';
     button(
       p,
       agentic ? 'open-allocation' : 'open-paper-results',
       47,
       78,
-      495,
-      74,
+      505,
+      78,
       title,
       () => wall(agentic ? 'allocation' : 'paper'),
       s.color,
       false,
-      36,
+      WALL,
     );
-    label(c, s.sym, 49, 239, 114, C.ink, 495, 'left', true);
-    const name = linesOf(c, s.name || '—', 495, 36);
-    label(c, name[0], 54, 297, 36, SUB, 495);
-    if (name.length > 1) label(c, name.slice(1).join(' '), 54, 336, 36, SUB, 495);
+    label(c, s.sym, 49, 246, 100, C.ink, 495, 'left', true);
+    const name = linesOf(c, s.name || '—', 495, WALL);
+    label(c, name[0], 54, 302, WALL, SUB, 495);
+    if (name.length > 1) label(c, name.slice(1).join(' '), 54, 352, WALL, SUB, 495);
     const stalePrice = isStale(s.point ? 'paper' : s.src);
     fitValue(
       c,
@@ -896,18 +910,18 @@ export function makeInvestViews({ state, act }) {
         ' · ' +
         date(s.point?.date || s.planDay),
       54,
-      379,
-      42,
+      408,
+      WALL,
       stalePrice ? C.blocked : s.color,
       514,
       'left',
       false,
     );
-    label(c, money(s.price), 49, 471, 82, C.ink, 515, 'left', true);
+    label(c, money(s.price), 49, 494, 80, C.ink, 515, 'left', true);
     const [k, v] = entryDistance(s, s.price);
-    label(c, k, 54, 561, 38, SUB, 490);
-    label(c, v, 52, 634, 63, C.ink, 495, 'left', true);
-    label(
+    label(c, k, 54, 554, WALL, SUB, 495);
+    label(c, v, 52, 622, 63, C.ink, 495, 'left', true);
+    fitValue(
       c,
       s.rows.length > 1
         ? signed(change(s.price, s.rows[0].close)) + ' from ' + date(s.rows[0].date)
@@ -915,10 +929,12 @@ export function makeInvestViews({ state, act }) {
           ? weight(s.raw.weightPct) + ' target weight'
           : 'Dated reference price',
       54,
-      702,
-      35,
+      684,
+      WALL,
       SUB,
       496,
+      'left',
+      false,
     );
     line(c, 569, 89, 569, 700);
     controls(p, s);
