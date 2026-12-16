@@ -72,7 +72,8 @@ function button(ctx, p, id, x, y, w, h, title, action, color = C.ink, selected =
 }
 function header(ctx, p, title) {
   const wide = p.W > 1000;
-  label(ctx, title, pad, 128, wide ? 60 : 48, C.ink, 'left', wide ? 790 : 505, 600);
+  const caution = live.ops.state === 'ok' && live.ops.data.partialLedger;
+  label(ctx, title, pad, 128, wide ? 60 : 48, caution ? C.need : C.ink, 'left', wide ? 790 : 505, 600);
   if (live.ops.state === 'ok') {
     label(
       ctx,
@@ -524,7 +525,7 @@ export function makeOperations({ state, act }) {
 
   const pausedRows = (d) => (d.pausedNames || []).map((name) => ({ name, area: 'Paused tasks', group: 'paused' }));
   function health(ctx, p) {
-    if (!header(ctx, p, 'Automation monitor')) return;
+    if (!header(ctx, p, live.ops.data?.partialLedger ? 'Tasks · Partial ledger' : 'Automation monitor')) return;
     const d = live.ops.data;
     const tasks = d.areas.flatMap((a) => a.tasks.map((t) => ({ ...t, area: a.name, group: statusOf(t) })));
     const paused = pausedRows(d),

@@ -63,3 +63,21 @@ test('reading views keep a comfortable distance and their earlier angular size',
       assert.ok(ratio >= 1 && ratio < 1.02, `${id} angular size ratio ${ratio.toFixed(3)}`);
     }
 });
+
+test('side monitors are a separate reading preset and stay clear of the worktop', async () => {
+  const { sidePairs } = await import('../src/framing.js');
+  const names = { invest: ['apex', 'agentic'], ops: ['needs', 'today'], sports: ['league', 'game'] };
+  assert.deepEqual(Object.keys(sidePairs).sort(), Object.keys(names).sort());
+  for (const [room, pair] of Object.entries(sidePairs)) {
+    assert.deepEqual(Object.keys(pair), names[room]);
+    const [left, right] = Object.values(pair);
+    assert.ok(left[0] < 0 && right[0] > 0);
+    for (const [x, y, z, w, yaw] of [left, right]) {
+      const d = Math.hypot(x, z);
+      assert.ok(d >= 1.8 && d <= 1.9);
+      assert.ok(Math.abs(x) - Math.cos(yaw) * w / 2 >= 0.05, 'screen stays on its own side');
+      assert.ok(x * yaw < 0, 'tilted toward the eye');
+      assert.ok(1.2 + y - (room === 'ops' ? 850 / 900 : 1.1) * w / 2 >= 0.8);
+    }
+  }
+});

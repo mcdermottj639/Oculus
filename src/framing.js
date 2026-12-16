@@ -44,3 +44,17 @@ export function readingPose(id, aspect, scale, passthrough = false) {
   const rise = passthrough ? 0.04 : Math.max(0.04, (width * aspect) / 2 - 0.39);
   return { width, rise };
 }
+
+// A second reading preset for the two side monitors. The centre gap is
+// preserved even on the widest pair. Never write these poses to storage.
+function sidePair(left, right, width) {
+  return {
+    [left]: [-0.695, 0.35, -1.72, width, 0.38],
+    [right]: [0.695, 0.35, -1.72, width, -0.38],
+  };
+}
+export const sidePairs = {
+  invest: sidePair('apex', 'agentic', 1.32),
+  ops: sidePair('needs', 'today', 1.38),
+  sports: sidePair('league', 'game', 1.32),
+};

@@ -70,7 +70,9 @@ test('published values, cohort boundaries, verification counts, status and failu
       'window.HQ_LEDGER = ' +
       JSON.stringify({
         asOfISO: asOf,
+        partial: true,
         paused: ['Paused test'],
+        blockers: [{ text: 'Old note' }, { text: 'Old note revised' }],
         areas: [
           {
             name: 'Tests',
@@ -84,7 +86,7 @@ test('published values, cohort boundaries, verification counts, status and failu
         ],
       }),
     'checks.js': 'window.HQ_CHECKS = {"items":{"old":{"state":"closed"}}};',
-    'data.js': "window.HQ_DATA = {needs:[{key:'old',who:'jack'},{who:'jack'}]};",
+    'data.js': "window.HQ_DATA = {resolvedBlockers:['Old note'], howto:[{match:'note revised',steps:['Check the update']}], needs:[{key:'old',who:'jack'},{who:'jack'}]};",
     'nfl-football-live.json': {
       generatedAt: asOf,
       currentSeason: 2026,
@@ -105,6 +107,10 @@ test('published values, cohort boundaries, verification counts, status and failu
   const pending = loadLive();
   assert.equal(loadLive(), pending, 'manual refresh shares in-flight work');
   await pending;
+  assert.equal(live.ops.data.partialLedger, true);
+  assert.equal(live.ops.data.partial, 'Partial ledger');
+  assert.deepEqual(live.ops.data.blocked.map((x) => x.title), ['Old note revised']);
+  assert.deepEqual(live.ops.data.blocked[0].steps, ['Check the update']);
   assert.equal(live.paper.data.positions[0].mark.ret, 5);
   assert.equal(live.paper.data.positions[0].last, 21);
   assert.equal(historyFor('AAA')[0].close, 12);
