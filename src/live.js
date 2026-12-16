@@ -1,4 +1,4 @@
-import { footballArchive } from './football.js?v=988b939';
+import { footballArchive } from './football.js?v=7bcdeaa';
 // Published read-only feeds. Never fetch Portfolio's private account file.
 // Agentic publishes more than this view requires. Retain only the target fields below.
 const BASE = 'https://mcdermottj639.github.io';
@@ -295,7 +295,19 @@ async function loadOps() {
     }));
   const items = [
     ...open,
-    ...(L.blockers ?? []).map((x) => ({ title: x.text, note: x.hint || '', who: x.who, desc: '', steps: [] })),
+    ...(L.blockers ?? [])
+      .filter((x) => !(Array.isArray(D?.resolvedBlockers) && D.resolvedBlockers.includes(x.text)))
+      .map((x) => {
+        const guide = Array.isArray(D?.howto) && D.howto.find((g) =>
+          typeof g?.match === 'string' && g.match && String(x.text).toLowerCase().includes(g.match.toLowerCase()));
+        return {
+          title: x.text,
+          note: x.hint || '',
+          who: x.who,
+          desc: typeof guide?.desc === 'string' ? guide.desc : '',
+          steps: Array.isArray(guide?.steps) ? guide.steps.filter((v) => typeof v === 'string') : [],
+        };
+      }),
   ];
   const areas = L.areas.map((ar) => {
     const counts = { ok: 0, norec: 0, fail: 0, other: 0, verified: 0 };
@@ -308,7 +320,11 @@ async function loadOps() {
     });
     return { name: ar.name, total: tasks.length, ...counts, tasks };
   });
-  const partial = [!Array.isArray(D?.needs) && 'Open items unavailable', !checks?.items && 'Checks unavailable']
+  const partial = [
+    L.partial === true && 'Partial ledger',
+    !Array.isArray(D?.needs) && 'Open items unavailable',
+    !checks?.items && 'Checks unavailable',
+  ]
     .filter(Boolean)
     .join(' · ');
   // Project notes have their own editorial date. Never stamp them with the newer ledger date.
@@ -327,6 +343,7 @@ async function loadOps() {
     projects,
     projectsAsOf: typeof D?.projectsAsOf === 'string' ? D.projectsAsOf : '',
     asOf: L.asOfISO,
+    partialLedger: L.partial === true,
     needs: items.filter((x) => x.who === 'jack'),
     blocked: items.filter((x) => x.who !== 'jack'),
     areas,

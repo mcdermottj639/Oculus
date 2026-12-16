@@ -146,3 +146,18 @@ test('timers use deadlines, pause without drift, survive sleep and restart at th
   c.click('timer-45');
   assert.equal(c.timer.left, 2700);
 });
+
+test('timer shortcuts review the quick deck without restarting a running timer', () => {
+  const view = room();
+  assert.equal(view.has('timer-missed'), false);
+  view.click('timer-10', 'timer', 'flip', 'again');
+  const deadline = view.timer.endAt;
+  view.click('timer-missed');
+  assert.equal(view.study.review, true);
+  view.click('flip', 'got');
+  assert.equal(view.has('timer-missed'), false);
+  view.click('timer-all');
+  assert.equal(view.study.review, false);
+  assert.equal(view.timer.endAt, deadline);
+  assert.equal(view.timer.running, true);
+});

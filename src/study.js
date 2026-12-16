@@ -1,7 +1,7 @@
 // FP513 progress lives on this device. Missed review filters the same queue,
 // so a grade counts once whether it came from the full deck or a retry.
-import { courses, loadBank, restorePractice, roundFor } from './studybank.js?v=988b939';
-import { CARDS } from './content.js?v=988b939';
+import { courses, loadBank, restorePractice, roundFor } from './studybank.js?v=7bcdeaa';
+import { CARDS } from './content.js?v=7bcdeaa';
 
 const ids = () => CARDS.map((_, i) => i);
 const isCard = (i) => Number.isInteger(i) && i >= 0 && i < CARDS.length;
@@ -316,6 +316,28 @@ export function makeStudy({ state, act }) {
     const clock = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
     label(c, 'Focus timer', 44, 116, 51, ink, 'left', 650);
     label(c, t.total / 60 + ' min session', 856, 119, 36, dim, 'right');
+    // The timer patch stays in the centre. Keep the grade shortcuts
+    // outside TIMER_RECT and explicitly scoped to the quick deck.
+    if (!lab.active()) {
+      const { got, missed } = state.study;
+      const stats = [
+        [44, 'Learned', got.size, mint, 'All cards', false],
+        [633, 'Missed', missed.size, amber, 'Review', true],
+      ];
+      for (const [x, name, count, color, title, review] of stats) {
+        const id = review ? 'timer-missed' : 'timer-all';
+        box(c, x, 191, 223, 274, muted);
+        label(c, name, x + 111, 236, 35, dim, 'center');
+        label(c, String(count), x + 111, 310, 78, color, 'center', 650);
+        const enabled = !review || count > 0;
+        button(p, id, x, 386, 223, 79, title, enabled ? () => {
+          if (state.study.review !== review) state.study.flipped = false;
+          state.study.review = review;
+          act.redrawZone();
+          act.showPanel?.('deck');
+        } : null, enabled ? color : null, 35);
+      }
+    }
     arc(c, 1, muted);
     arc(c, seconds ? t.left / t.total : 1, seconds ? cyan : mint);
     label(c, clock, 450, 306, 79, ink, 'center', 650);

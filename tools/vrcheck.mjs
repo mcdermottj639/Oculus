@@ -506,6 +506,14 @@ try {
     assert(await page.evaluate(() => __shq.state.paired && !__shq.state.focus), 'Pair mode');
     await visiblePanels(paired[room]);
     await sightlines(mode, room + ' paired');
+    const sides = { invest: ['apex', 'agentic'], ops: ['needs', 'today'], sports: ['league', 'game'] };
+    if (sides[room]) {
+      await tap('dock', 'sides');
+      await visiblePanels(sides[room]);
+      await sightlines(mode, room + ' side by side');
+      await tap('dock', 'pair');
+      await visiblePanels(paired[room]);
+    }
     await tap('dock', 'all');
     assert(await page.evaluate(() => !__shq.state.paired), 'Exit Pair mode');
     await visiblePanels(panels[room]);
@@ -516,6 +524,7 @@ try {
     assert.equal(await page.evaluate(() => __shq.state.study.flipped), true, 'Reveal answer');
     await tap('deck', 'again');
     assert.equal(await page.evaluate(() => __shq.state.study.missed.size), 1, 'Record missed card');
+    await tap('session', 'timer-missed');
     await tap('deck', 'missed-only');
     await tap('deck', 'flip');
     await tap('deck', 'got');
@@ -917,7 +926,11 @@ try {
     assert.equal(sel.kind, 'agentic');
     assert.equal(sel.id, row.slice(row.indexOf('-') + 1), 'Selected investment');
     await tap('agentic', 'open-allocation');
-    await controls('hero', 'sector-0');
+    await controls('hero', 'sector-0', 'open-factors');
+    await tap('hero', 'open-factors');
+    await tap('hero', 'sort-momentum');
+    await controls('hero', 'sort-weight', 'sort-quality', 'sort-growth');
+    await tap('hero', 'open-allocation');
     if (mode === 'vr') {
       await tap('hero', 'sector-0');
       await tap('hero', 'sector-back');

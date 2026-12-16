@@ -14,19 +14,23 @@
     <style>
       :root {
         color-scheme: dark;
-        --room: #131a2e;
-        --room-2: #1b2440;
-        --line: #2c3760;
-        --on: #e8ecf6;
-        --soft: #9aa6c4;
-        --lamp: #ffb454;
-        --lamp-ink: #3b2500;
+        --room: #09121e;
+        --panel: #0a1523f7;
+        --line: #344759;
+        --on: #f2f7fc;
+        --soft: #b6c7d9;
+        --lamp: #ffd19a;
+        --lamp-ink: #2d1b06;
         --bad: #ffb4ab;
         --display: 'Space Grotesk', 'Segoe UI', system-ui, sans-serif;
         --body: 'Inter', 'Segoe UI', system-ui, sans-serif;
+        --top: max(12px, env(safe-area-inset-top, 0px));
+        --bottom: max(12px, env(safe-area-inset-bottom, 0px));
+        --left: max(12px, env(safe-area-inset-left, 0px));
+        --right: max(12px, env(safe-area-inset-right, 0px));
       }
-      html,
-      body {
+      * { box-sizing: border-box; }
+      html, body {
         height: 100%;
         margin: 0;
         background: var(--room);
@@ -35,426 +39,303 @@
         overflow: hidden;
         overscroll-behavior: none;
       }
-      #scene {
-        position: fixed;
-        inset: 0;
-      }
-      #scene canvas {
-        display: block;
-        touch-action: none;
-      }
+      [hidden] { display: none !important; }
+      #scene { position: fixed; inset: 0; }
+      #scene canvas { display: block; touch-action: none; }
       #ui {
         position: fixed;
-        top: max(16px, env(safe-area-inset-top, 0px));
-        left: max(16px, env(safe-area-inset-left, 0px));
-        width: min(420px, calc(100vw - 32px));
-        max-height: calc(100% - 32px);
+        top: var(--top);
+        left: var(--left);
+        width: min(428px, 100% - var(--left) - var(--right));
+        max-height: calc(100% - var(--top) - var(--bottom));
         overflow-y: auto;
         overscroll-behavior: contain;
+        scrollbar-width: thin;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        align-items: start;
+        gap: 10px;
+        border-radius: 22px;
+        z-index: 2;
+      }
+      .card, #menu-pill, #scene-toggle, #flatdock, #paneldock {
+        background: var(--panel);
+        border: 1px solid #99b9dc45;
+        box-shadow: 0 5px 24px #0004;
+      }
+      .card {
+        --pad: clamp(14px, 4vw, 20px);
         display: flex;
         flex-direction: column;
         gap: 12px;
-        z-index: 2;
+        padding: var(--pad);
+        border-radius: 22px;
+        min-width: 0;
       }
-      [hidden] {
-        display: none !important;
+      h1, h2, p { margin: 0; }
+      h1, h2 { font-family: var(--display); font-weight: 600; }
+      h1 { font-size: 44px; line-height: 1.1; letter-spacing: -1.7px; }
+      h2 { font-size: 20px; }
+      p { font-size: 14px; line-height: 1.5; color: var(--soft); }
+      .mast {
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        border-radius: 21px 21px 0 0;
+        margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 0;
+        padding: 22px var(--pad) 26px;
+        background: #101d32;
       }
-      .card {
-        background: rgba(27, 36, 64, 0.94);
-        border: 1px solid var(--line);
-        border-radius: 16px;
-        padding: 16px;
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-      }
-      h1 {
-        font-family: var(--display);
-        font-size: 26px;
+      .mast svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+      .eyebrow {
+        font-size: 11px;
         font-weight: 600;
-        margin: 0;
+        letter-spacing: 1.9px;
+        color: var(--lamp);
+        text-transform: uppercase;
       }
-      h2 {
-        font-family: var(--display);
-        font-size: 18px;
-        font-weight: 600;
-        margin: 0;
-      }
-      p {
-        margin: 0;
-        font-size: 14px;
-        line-height: 1.45;
-        color: var(--soft);
-      }
+      .mast .eyebrow { margin-bottom: 4px; }
       .row {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 8px;
       }
-      button,
-      .btn {
-        font: inherit;
-        font-size: 15px;
-        font-weight: 600;
-        min-height: 52px;
+      button, .btn, select {
+        font: 600 15px var(--body);
+        min-height: 48px;
         border-radius: 12px;
         border: 1px solid var(--line);
-        background: #24305a;
+        background: #192c40;
         color: var(--on);
         cursor: pointer;
-        padding: 8px 12px;
+        padding: 8px 10px;
         text-decoration: none;
+      }
+      button, .btn {
         display: flex;
         align-items: center;
         justify-content: center;
         text-align: center;
+        overflow-wrap: anywhere;
       }
-      button.primary,
-      .btn.primary {
+      button.primary, .btn.primary {
         background: var(--lamp);
         color: var(--lamp-ink);
         border-color: var(--lamp);
       }
-      button:disabled {
-        opacity: 0.45;
+      button:disabled, button.primary:disabled {
+        color: #96aabe;
+        background: #142132;
+        border-color: #293b50;
         cursor: default;
       }
-      button:focus-visible,
-      .btn:focus-visible {
-        outline: 2px solid var(--lamp);
+      :is(button, .btn, summary, select):focus-visible {
+        outline: 2px solid #fff;
         outline-offset: 2px;
       }
-      .quiet {
-        min-height: 40px;
-        font-size: 13px;
-        font-weight: 500;
-        background: transparent;
+      @media (hover:hover) {
+        button:not(:disabled):hover, .btn:hover, summary:hover { filter: brightness(1.2); }
       }
-      #error {
-        color: var(--bad);
-        font-size: 14px;
+      .quiet { min-height: 44px; font-size: 14px; background: transparent; }
+      #app-card { order: -1; grid-column: 1 / -1; border-color: var(--lamp); }
+      #error { color: var(--bad); }
+      #support { font-size: 13px; }
+      #room-hint { min-height: 3em; }
+      #start-rooms button {
+        --accent: #74dcff;
+        --tint: #143748;
+        --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 17l6-7 4 4 8-10m-7 0h7v7M3 21h18'/%3E%3C/svg%3E");
+        gap: 9px;
+        min-height: 58px;
+        justify-content: flex-start;
+        text-align: left;
+        padding: 10px 12px;
+        font-size: clamp(13px, 3.7vw, 15px);
+        background: #142336;
       }
+      #start-rooms [data-room='ops'] {
+        --accent: #bcb8ff;
+        --tint: #2a2a4c;
+        --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12h5l3-9 4 18 3-9h5'/%3E%3C/svg%3E");
+      }
+      #start-rooms [data-room='sports'] {
+        --accent: #79e6ad;
+        --tint: #143c34;
+        --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M7 3h10v6a5 5 0 0 1-10 0V3ZM7 5H3v2q0 5 5 5m9-7h4v2q0 5-5 5m-4 2v6m-5 1h10'/%3E%3C/svg%3E");
+      }
+      #start-rooms [data-room='study'] {
+        --accent: var(--lamp);
+        --tint: #403125;
+        --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14'/%3E%3C/svg%3E");
+      }
+      #start-rooms button::before {
+        content: '';
+        width: 22px;
+        height: 22px;
+        flex: none;
+        background: var(--accent);
+        -webkit-mask: var(--glyph) center / contain no-repeat;
+        mask: var(--glyph) center / contain no-repeat;
+      }
+      #start-rooms button.selected {
+        color: #fff;
+        background: var(--tint);
+        border-color: var(--accent);
+        box-shadow: inset 0 -3px var(--accent);
+      }
+      #launch:has(#enter-ar:disabled):has(#enter-vr:disabled) #hide-menu {
+        color: var(--lamp-ink);
+        background: var(--lamp);
+        border-color: var(--lamp);
+      }
+      #options { gap: 0; padding-block: 10px; }
+      details { min-width: 0; }
+      details + details { border-top: 1px solid #314354; }
+      details[open] { padding-bottom: 12px; }
       details summary {
         cursor: pointer;
         font-size: 14px;
         font-weight: 600;
+        line-height: 20px;
+        padding: 12px 0;
       }
-      .table-wrap {
-        overflow-x: auto;
-      }
+      details summary::marker { color: #88abc5; }
+      .table-wrap { overflow-x: auto; }
       table {
         border-collapse: collapse;
         font-size: 12px;
         width: 100%;
         font-variant-numeric: tabular-nums;
       }
-      th,
-      td {
-        text-align: left;
-        padding: 6px 6px;
-        border-top: 1px solid var(--line);
-        white-space: nowrap;
-      }
-      th {
-        color: var(--soft);
-        font-weight: 500;
-      }
-      .tag {
-        font-size: 12px;
-        color: var(--soft);
-      }
-      #flatdock {
+      th, td { text-align: left; padding: 6px; border-top: 1px solid var(--line); white-space: nowrap; }
+      th { color: var(--soft); font-weight: 500; }
+      .tag { font-size: 13px; color: var(--soft); }
+      #source-list { margin-bottom: 14px; display: grid; gap: 9px; font-size: 14px; }
+      #source-list div { display: flex; justify-content: space-between; gap: 12px; }
+      #source-list strong { color: #8de5c1; text-align: right; }
+      #source-list .warning { color: #ffbf87; }
+      #refresh, #clear-log, #reset-layout { margin-top: 10px; width: 100%; }
+      #build { padding-block: 10px 3px; text-align: center; }
+      details label { display: block; font-size: 14px; margin-bottom: 8px; }
+      select { width: 100%; margin-bottom: 8px; }
+      #menu-pill, #scene-toggle, #retry {
         position: fixed;
-        left: max(12px, env(safe-area-inset-left, 0px));
-        right: max(12px, env(safe-area-inset-right, 0px));
-        bottom: max(12px, env(safe-area-inset-bottom, 0px));
-        z-index: 3;
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 6px;
-        max-width: 560px;
-        margin: 0 auto;
-      }
-      #flatdock button {
-        min-height: 46px;
-        font-size: 13px;
-        padding: 6px 4px;
-        background: rgba(27, 36, 64, 0.92);
-      }
-      #flatdock button.primary {
-        background: var(--lamp);
-      }
-      #menu-pill {
-        position: fixed;
-        top: max(12px, env(safe-area-inset-top, 0px));
-        left: max(12px, env(safe-area-inset-left, 0px));
+        top: var(--top);
         z-index: 3;
         min-height: 44px;
-        padding: 8px 18px;
-        border-radius: 999px;
-        background: rgba(27, 36, 64, 0.9);
-      }
-
-      :root {
-        --room: #09121e;
-        --lamp: #f3c58a;
-        --lamp-ink: #261906;
-        --line: #344453;
-        --soft: #b5c3d1;
-      }
-      .card,
-      #menu-pill,
-      #scene-toggle,
-      #flatdock,
-      #paneldock {
-        background: rgba(9, 19, 31, 0.94);
-        border: 1px solid #bacfe033;
-        box-shadow: 0 6px 32px #0004;
-        backdrop-filter: blur(16px);
-      }
-      .card {
-        padding: 21px;
-        gap: 14px;
         border-radius: 22px;
+        font-size: 14px;
       }
-      h1 {
-        font-size: 36px;
-        letter-spacing: -1.4px;
-      }
-      .eyebrow {
-        font-size: 11px;
-        font-weight: 600;
-        letter-spacing: 2px;
-        color: var(--lamp);
-      }
-      #app-card {
-        order: -1;
-      }
-      #scene-toggle,
+      #menu-pill { left: var(--left); width: 88px; }
+      #scene-toggle { left: calc(var(--left) + 96px); padding-inline: 16px; }
       #retry {
-        position: fixed;
-        right: 12px;
-        top: max(12px, env(safe-area-inset-top));
-        z-index: 5;
-        min-height: 44px;
-        border-radius: 24px;
-      }
-      #retry {
-        top: 68px;
+        right: var(--right);
+        top: calc(var(--top) + 52px);
         background: #422c20;
+        border-color: #ffa573;
+        font-size: 13px;
       }
-      #flatdock,
-      #paneldock {
+      body:has(#retry:not([hidden])) #ui {
+        max-height: calc(100% - var(--top) - var(--bottom) - 52px);
+      }
+      body:has(#ui:not([hidden])) #retry {
+        top: auto;
+        bottom: var(--bottom);
+      }
+      #flatdock, #paneldock {
+        position: fixed;
+        left: var(--left);
+        right: var(--right);
+        bottom: var(--bottom);
+        z-index: 3;
         display: flex;
         gap: 2px;
         padding: 4px;
-        border-radius: 22px;
+        margin: 0 auto;
+        border-radius: 19px;
         width: max-content;
-        max-width: calc(100vw - 24px);
-        box-sizing: border-box;
+        max-width: calc(100% - var(--left) - var(--right));
+        overflow-x: auto;
+        scrollbar-width: thin;
       }
-      #paneldock {
-        position: fixed;
-        top: max(12px, env(safe-area-inset-top));
-        left: 0;
-        right: 0;
-        margin: auto;
-        z-index: 3;
-      }
-      #flatdock button,
-      #paneldock button {
+      #paneldock { bottom: calc(var(--bottom) + 60px); }
+      #flatdock button, #paneldock button {
         white-space: nowrap;
-        min-height: 40px;
+        flex: none;
+        min-height: 44px;
         background: transparent;
         border: none;
-        padding: 6px clamp(6px, 1.6vw, 20px);
-        font-size: clamp(11px, 3.2vw, 14px);
-        border-radius: 17px;
+        padding: 6px clamp(6px, 1.25vw, 17px);
+        font-size: clamp(12px, 3.3vw, 14px);
+        border-radius: 14px;
       }
-      #flatdock button.primary,
-      #paneldock button.primary {
-        background: #f0c48c;
-        color: #151c25;
-      }
+      :is(#flatdock, #paneldock) button:focus-visible { outline-offset: -3px; }
+      #flatdock button.primary { background: var(--lamp); color: var(--lamp-ink); }
+      #paneldock button.primary { background: #28445c; color: #ceefff; }
       #reader {
         position: fixed;
-        inset: var(--horizon) 0 calc(72px + env(safe-area-inset-bottom));
+        inset: var(--horizon) 0 calc(64px + var(--bottom));
         overflow: auto;
         overscroll-behavior: contain;
-        padding: 0 10px 30px;
+        padding: 0 var(--right) 20px var(--left);
         scrollbar-width: thin;
       }
       #reader header {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        margin: 8px 4px;
-        color: #cbd7e4;
-        font-weight: 600;
+        margin: 8px 2px;
+        font: 600 19px var(--display);
       }
-      #reader button {
-        min-height: 36px;
-        padding: 5px 15px;
-        font-size: 13px;
-        background: #192939;
-      }
+      #reader button { min-height: 44px; padding: 5px 15px; font-size: 13px; }
       #reader article > div {
         overflow: auto;
         border-radius: 13px;
         background: #0b1523;
-      }
-      #reader canvas {
-        display: block;
-        width: 100%;
-        height: auto;
-      }
-      #reader .large canvas {
-        width: max(180%, 780px);
-      }
-      .stacked {
-        --horizon: clamp(185px, 31dvh, 330px);
-      }
-      .stacked #scene {
-        bottom: auto;
-        height: var(--horizon);
-      }
-      .stacked #paneldock {
-        top: calc(var(--horizon) - 22px);
-      }
-      .stacked #reader {
-        padding-top: 26px;
-      }
-      @media (max-aspect-ratio: 1/1) {
-        #paneldock {
-          top: max(66px, calc(55px + env(safe-area-inset-top)));
-        }
-      }
-      @media (max-height: 500px) {
-        #paneldock button,
-        #flatdock button {
-          min-height: 33px;
-        }
-        #flatdock {
-          bottom: 5px;
-        }
-      }
-      @media (min-aspect-ratio: 1.5/1) and (min-width: 900px) {
-        #paneldock {
-          top: auto;
-          bottom: 12px;
-          left: auto;
-          right: calc(50% + 4px);
-        }
-        #flatdock {
-          left: calc(50% + 4px);
-          right: auto;
-          bottom: 12px;
-        }
-      }
-      @media (min-aspect-ratio: 1/1) and (max-width: 899px) {
-        #paneldock {
-          top: auto;
-          bottom: 62px;
-        }
-      }
-      #start-rooms button {
-        background: #172637;
-        color: #d6e4ee;
-        min-height: 48px;
-        text-align: left;
-        justify-content: flex-start;
-        gap: 10px;
-      }
-      #start-rooms button::before {
-        content: '';
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background: var(--room-color, #73d3ef);
-      }
-      #start-rooms [data-room='ops'] {
-        --room-color: #b4b4ff;
-      }
-      #start-rooms [data-room='sports'] {
-        --room-color: #71e3aa;
-      }
-      #start-rooms [data-room='study'] {
-        --room-color: #ffca83;
-      }
-      #start-rooms button.selected {
-        background: #2b3034;
-        border-color: var(--lamp);
-        color: #fff;
-      }
-      #source-list {
-        margin: 14px 0;
-        display: grid;
-        gap: 9px;
-        font-size: 14px;
-      }
-      #source-list div {
-        display: flex;
-        justify-content: space-between;
-        gap: 16px;
-      }
-      #source-list strong {
-        color: #8de5c1;
-        text-align: right;
-      }
-      #source-list .warning {
-        color: #ffbf87;
-      }
-      #refresh,
-      #clear-log {
-        margin-top: 12px;
-        width: 100%;
-      }
-      details label {
-        display: block;
-        font-size: 14px;
-        margin: 16px 0 8px;
-      }
-      select {
-        width: 100%;
-        color: var(--on);
-        background: #172637;
         border: 1px solid var(--line);
-        border-radius: 12px;
-        font: inherit;
-        padding: 12px;
-        margin: 0 0 8px;
       }
-      details summary {
-        padding: 7px 0;
+      #reader canvas { display: block; width: 100%; height: auto; }
+      #reader .large canvas { width: max(180%, 780px); }
+      .stacked { --horizon: clamp(160px, 31dvh, 330px); }
+      .stacked #scene { bottom: auto; height: var(--horizon); }
+      .stacked #paneldock { top: calc(var(--horizon) - 27px); bottom: auto; }
+      .stacked #reader { padding-top: 30px; }
+      @media (min-width: 710px) and (max-width: 1000px) and (min-height: 450px) {
+        #ui { width: calc(100% - var(--left) - var(--right)); grid-template-columns: repeat(2, minmax(0, 1fr)); }
       }
-      #room-hint {
-        min-height: 2.9em;
+      @media (min-width: 710px) and (max-aspect-ratio: 1/1) {
+        #reader {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 0 14px;
+          align-content: start;
+        }
+        #reader article:only-child, #reader article:has(.large) { grid-column: 1 / -1; }
       }
-      #flatdock,
-      #paneldock {
-        overflow-x: auto;
-        scrollbar-width: none;
+      @media (min-aspect-ratio: 1.5/1) and (min-width: 960px) {
+        #paneldock { bottom: var(--bottom); left: auto; right: calc(50% + 4px); max-width: calc(50% - var(--left) - 4px); }
+        #flatdock { left: calc(50% + 4px); right: auto; max-width: calc(50% - var(--right) - 4px); }
       }
-      @media (min-aspect-ratio: 1/1) and (min-width: 900px) and (max-aspect-ratio: 1.5/1) {
-        #paneldock {
-          top: auto;
-          bottom: 68px;
+      @media (max-width: 416px) {
+        #start-rooms button { padding-inline: 6px; gap: 6px; }
+        #start-rooms button::before { width: 18px; height: 18px; }
+        #paneldock button, #flatdock button { padding-inline: 5px; font-size: 12px; }
+        .row button { font-size: 14px; }
+      }
+      @media (max-height: 540px) {
+        .mast { padding-block: 12px; }
+        .card { --pad: 12px; gap: 8px; }
+        h1 { font-size: 34px; }
+        #start-rooms button { min-height: 46px; }
+        body:not(.stacked) #paneldock {
+          bottom: calc(var(--bottom) + 58px);
+          left: var(--left); right: var(--right);
+          max-width: calc(100% - var(--left) - var(--right));
         }
       }
-      @media (max-width: 355px) {
-        #flatdock button,
-        #paneldock button {
-          padding: 5px;
-          font-size: 11px;
-        }
-        #start-rooms button {
-          padding: 6px;
-          font-size: 14px;
-        }
+      @media (max-height: 540px) and (min-aspect-ratio: 1.5/1) {
+        body:not(.stacked) #paneldock { top: var(--top); bottom: auto; max-width: calc(100% - 220px); }
       }
-      #paneldock { overflow-x:auto; scrollbar-width:thin; }
-      @media(max-width:400px){#paneldock button{padding-inline:6px;font-size:12px}}
-      @media(min-aspect-ratio:1.5/1) and (min-width:900px){#paneldock button,#flatdock button{padding-inline:clamp(8px,1vw,17px)}}
     </style>
     <script type="importmap">
       { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/jsm/" } }
@@ -464,22 +345,48 @@
     <div id="scene"></div>
 
     <main id="ui">
-      <section class="card">
-        <p class="eyebrow">SPATIAL HQ &nbsp; / &nbsp; QUEST 3</p>
-        <h1>Skyline</h1>
+      <section class="card" id="launch">
+        <header class="mast">
+          <svg viewBox="0 0 430 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+            <defs>
+              <radialGradient id="dusk" cx=".75" cy=".84" r=".8">
+                <stop stop-color="#ffc178"/>
+                <stop offset=".29" stop-color="#bd6972"/>
+                <stop offset=".58" stop-color="#50486e"/>
+                <stop offset="1" stop-color="#102036"/>
+              </radialGradient>
+              <linearGradient id="shade">
+                <stop stop-color="#0a1523"/>
+                <stop offset=".32" stop-color="#0a1523ed"/>
+                <stop offset=".65" stop-color="#0a152300"/>
+              </linearGradient>
+              <pattern id="windows" width="9" height="8" patternUnits="userSpaceOnUse">
+                <path d="M2 1h4m-2 4h1" stroke="#ffdda2" stroke-width="1.2"/>
+              </pattern>
+            </defs>
+            <path fill="url(#dusk)" d="M0 0h430v120H0z"/>
+            <circle cx="325" cy="66" r="17" fill="#ffdda2"/>
+            <path fill="#ffe7bf" d="M211 32h1v1h-1zm42-17h1v1h-1zm40 11h2v2h-2zm89-5h1v1h-1zm32 12h2v2h-2zm-70 3h1v1h-1z"/>
+            <path fill="#5b435c" d="M170 98V71h16V56h11v20h19V66h10v14h14V58h10v17h16V51h13v14h12V54h10v19h9V61h6v19h16V68h10V50h14v9h19V47h14v12h9V38h16v21h16v39Z"/>
+            <path fill="#20243e" d="M165 100V78h36V48h10V33h9v15h10v25h18V62h9V45h6V33h5V19h2v14h5v12h6v32h10V65h7v13h13v8h14v-8h10v-6h10v-9h11V35l16-12v51h9V56h8v8h11v-9h15V44h15v56Z"/>
+            <path fill="url(#windows)" opacity=".75" d="M207 51h13v34h-13zm53-4h17v38h-17zm100-9h9v47h-9zm44 22h9v25h-9z"/>
+            <path stroke="#ffcf92" stroke-width="1.5" d="M269 16v3m-5 17h10m-16 7h22m77-8 15-12"/>
+            <path fill="#0a1523" d="M171 120V65h37v19h15v-9h10v16h13V80h12v8h23V76h17v11h15v7h18v-9h24v-7h12v-8h16v14h15v-9h11V63h21v57Z"/>
+            <path stroke="#d3a0a2" opacity=".65" d="M257 99h33m7 0h50m7 0h27m-111 5h40m10 0h14m-52 4h15m11 3h15m-17 4h8"/>
+            <path fill="url(#shade)" d="M0 0h430v120H0z"/>
+          </svg>
+          <p class="eyebrow">Spatial HQ &nbsp; / &nbsp; Quest 3</p>
+          <h1>Skyline</h1>
+        </header>
         <nav class="row" id="start-rooms" aria-label="Choose a room"></nav>
         <p id="room-hint" aria-live="polite"></p>
         <div class="row">
           <button id="enter-vr" type="button">Enter Skyline</button>
           <button id="enter-ar" type="button">Mixed reality</button>
         </div>
-        <p id="support">Checking for a headset…</p>
-        <p id="error" hidden></p>
+        <p id="support" role="status">Checking for a headset…</p>
+        <p id="error" role="alert" hidden></p>
         <button class="quiet" id="hide-menu" type="button">Preview workspace</button>
-        <p class="tag">
-          Look down to your <span id="dock-side">right</span> for the dock. Pinch or use the trigger. Select a
-          panel name for a close-up, or choose Pair to read two related screens together. Room restores your layout. In Room, hold the top bar to move a screen.
-        </p>
       </section>
 
       <section class="card" id="app-card" hidden>
@@ -489,7 +396,14 @@
         <button class="quiet" id="app-dismiss" type="button">Not now</button>
       </section>
 
-      <section class="card">
+      <section class="card" id="options" aria-label="Workspace settings">
+        <details>
+          <summary>How to use the dock</summary>
+          <p class="tag">
+            Look down to your <span id="dock-side">right</span>. Pinch or use the trigger to select a screen.
+            Pair puts two screens together. Room restores your layout. In Room, hold the top bar to move a screen.
+          </p>
+        </details>
         <details>
           <summary>Data and refresh</summary>
           <div id="source-list" aria-live="polite"></div>
@@ -558,6 +472,6 @@
       <button type="button" data-zone="study">Study</button>
     </nav>
 
-    <script type="module" src="src/main.js?v=988b939"></script>
+    <script type="module" src="src/main.js?v=7bcdeaa"></script>
   </body>
 </html>

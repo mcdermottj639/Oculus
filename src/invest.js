@@ -1,9 +1,9 @@
 // The wall and research desk always follow the same explicit selection.
 // Plan values, scan prices and recorded closes have separate labels and dates.
-import { C, text, wrap, roundRect } from './panel.js?v=988b939';
-import { live, stamp, isStale, loadLive, historyFor } from './live.js?v=988b939';
+import { C, text, wrap, roundRect } from './panel.js?v=7bcdeaa';
+import { live, stamp, isStale, loadLive, historyFor } from './live.js?v=7bcdeaa';
 
-import { allocation, paperGrades } from './investsummary.js?v=988b939';
+import { allocation, paperGrades } from './investsummary.js?v=7bcdeaa';
 export const APEX = '#ffbf72',
   AGENTIC = '#60ddd5';
 const SUB = '#b4c6d7',
@@ -171,6 +171,7 @@ export function makeInvestViews({ state, act }) {
   // The first full room starts with the plan. Explicit stock selections stay pinned.
   if (state.investWall === undefined) state.investWall = !state.sel && !state.focus ? 'allocation' : null;
   function pick(kind, id, cohort) {
+    returnToFactors = state.investWall === 'factors' && kind === 'agentic';
     state.investWall = null;
     sector = null;
     state.sel = cohort ? { kind, id, cohort } : { kind, id };
@@ -676,7 +677,7 @@ export function makeInvestViews({ state, act }) {
     '#ea9b72',
     '#d7d8f6',
   ];
-  let sector = null;
+  let sector = null, factorSort = 'weight', returnToFactors = false;
   const performance = () =>
     act.openLink(
       'Portfolio · Performance (check selected account)',
@@ -691,16 +692,56 @@ export function makeInvestViews({ state, act }) {
     act.showPanel('hero');
   }
   function summaryNav(c, p) {
-    const plan = state.investWall === 'allocation';
+    const factors = state.investWall === 'factors';
+    const plan = state.investWall === 'allocation' || factors;
     const key = plan ? 'agentic' : 'paper';
-    button(p, 'open-allocation', 48, 78, 385, 80, 'Agentic allocation', () => wall('allocation'), AGENTIC, plan);
-    button(p, 'open-paper-results', 450, 78, 395, 80, 'Apex paper vs SPY', () => wall('paper'), APEX, !plan);
-    button(p, 'back-stock', 863, 78, 306, 80, stockTitle(), () => wall(null));
-    button(p, 'show-desk', 1187, 78, 294, 80, 'Desk details', () => act.showPanel('desk', true));
-    stampAt(c, key, 2140, 131, 610, plan ? 'Plan · ' : 'Paper scan · ');
+    button(p, 'open-allocation', 48, 78, 378, 80, 'Agentic mix', () => wall('allocation'), AGENTIC, plan && !factors, WALL);
+    button(p, 'open-factors', 438, 78, 219, 80, 'Factors', () => wall('factors'), AGENTIC, factors, WALL);
+    button(p, 'open-paper-results', 669, 78, 417, 80, 'Apex paper vs SPY', () => wall('paper'), APEX, !plan, WALL);
+    button(p, 'back-stock', 1098, 78, 321, 80, stockTitle(), () => wall(null), C.ink, false, WALL);
+    button(p, 'show-desk', 1431, 78, 184, 80, 'Desk', () => act.showPanel('desk', true), C.ink, false, WALL);
+    stampAt(c, key, 2140, 134, 507, plan ? 'Plan · ' : 'Scan · ', WALL);
     if (live[key].state !== 'ok') return unavailable(c, p, key, plan ? 'Agentic plan' : 'Apex paper');
-    if (plan) drawAllocation(c, p, allocation(live.agentic.data.names));
+    if (factors) drawFactors(c, p, allocation(live.agentic.data.names));
+    else if (plan) drawAllocation(c, p, allocation(live.agentic.data.names));
     else drawPaper(c, p, paperGrades(live.paper.data.positions));
+  }
+  // Compare the original observed scores. A target weight is never a
+  // return, and a missing or mixed evidence date is never the plan date.
+  function drawFactors(c, p, a) {
+    const columns = ['quality', 'growth', 'momentum'];
+    const value = (r) => factorSort === 'weight' ? r.weightPct : r.factors?.[factorSort]?.score;
+    const rows = a.rows.slice().sort((u, v) => (value(v) ?? -1) - (value(u) ?? -1));
+    const sort = (key, label, x, w) => {
+      const active = key === factorSort;
+      button(p, 'sort-' + key, x, 171, w, 75, label + (active ? ' ↓' : ''), () => {
+        factorSort = key;
+        pages.factors = 0;
+        refresh();
+      }, AGENTIC, active, WALL);
+    };
+    label(c, 'Agentic', 51, 227, WALL, AGENTIC, 230, 'left', true);
+    sort('weight', 'Weight', 286, 248);
+    columns.forEach((key, i) => sort(key, key[0].toUpperCase() + key.slice(1), 547 + i * 538, 526));
+    const start = pager(p, 'factors', rows.length, 5, 646, 1385, 763, WALL);
+    if (!rows.length) label(c, 'No published positive weights', 50, 427, WALL, SUB);
+    rows.slice(start, start + 5).forEach((r, i) => {
+      const y = 257 + i * 77, id = 'factor-' + r.ticker, hot = p.isHovered(id);
+      box(c, 48, y, 2101, 70, hot ? '#335370' : muted, 12);
+      fitValue(c, r.ticker + ' ›', 64, y + 51, WALL, C.ink, 212);
+      fitValue(c, weight(r.weightPct), 512, y + 51, WALL, AGENTIC, 219, 'right');
+      columns.forEach((key, j) => {
+        const x = 547 + j * 538, f = r.factors?.[key];
+        if (!ok(f?.score)) return label(c, '—', x + 260, y + 50, WALL, SUB, 514, 'center');
+        const width = 526 * f.score / 10;
+        if (width > 0) box(c, x, y, width, 70, ['#327baa70', '#257e6770', '#765fb070'][j], 8);
+        fitValue(c, num(f.score), x + 19, y + 51, WALL, C.ink, 153);
+        fitValue(c, f.asOf ? date(f.asOf) : 'No single date', x + 505, y + 51, WALL, '#d6e4f3', 329, 'right', false);
+      });
+      p.region(id, 48, y, 2101, 70, () => pick('agentic', r.ticker));
+    });
+    fitValue(c, a.invalid ? 'Incomplete weights · scores out of 10' : 'Target weights · scores out of 10 · tap a stock',
+      48, 701, WALL, a.invalid ? APEX : SUB, 1314, 'left', false);
   }
   function drawAllocation(c, p, a) {
     const selected = a.sectors.find((g) => g.sector === sector);
@@ -824,7 +865,7 @@ export function makeInvestViews({ state, act }) {
     if (d.n) label(c, 'Select a pick to open its chart', 849, 692, 32, SUB, 496);
   }
   function summaryDesk(c, p) {
-    const plan = state.investWall === 'allocation',
+    const plan = state.investWall !== 'paper',
       key = plan ? 'agentic' : 'paper';
     label(
       c,
@@ -881,7 +922,7 @@ export function makeInvestViews({ state, act }) {
     button(p, 'show-desk', 1780, 647, 368, 78, 'Research desk', () => act.focusPanel('desk'), C.ink, false, WALL);
     const agentic = s.kind === 'agentic';
     const title = agentic
-      ? '‹ Agentic allocation'
+      ? returnToFactors ? '‹ Agentic factors' : '‹ Agentic allocation'
       : s.kind === 'pos'
         ? '‹ Apex paper ' + date(s.raw.cohort)
         : '‹ Apex paper · Radar';
@@ -893,7 +934,7 @@ export function makeInvestViews({ state, act }) {
       505,
       78,
       title,
-      () => wall(agentic ? 'allocation' : 'paper'),
+      () => wall(agentic ? (returnToFactors ? 'factors' : 'allocation') : 'paper'),
       s.color,
       false,
       WALL,

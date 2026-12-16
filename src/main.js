@@ -1,16 +1,16 @@
 // Spatial HQ: four rooms (or mixed reality), each with its own screens showing live data.
 // Plain three.js + WebXR so it runs in Quest Browser, any desktop browser, and future headsets.
 import * as THREE from 'three';
-import { Panel, C, HOVER_SETTLE_MS } from './panel.js?v=988b939';
-import { appById } from './content.js?v=988b939';
-import { restoreStudy, serializeStudy, TIMER_RECT } from './study.js?v=988b939';
-import { live, onLive, loadLive, isStale, stamp } from './live.js?v=988b939';
-import { onScores, scorefeed, todayET } from './scorefeed.js?v=988b939';
-import { sports, todaysGames } from './slate.js?v=988b939';
-import { makeViews } from './views.js?v=988b939';
-import { buildRooms, SPOTS } from './rooms.js?v=988b939';
-import { FOCUS_DISTANCE, pairs, previewFrame, readingPose } from './framing.js?v=988b939';
-const BUILD_BASE = '2.3.9';
+import { Panel, C, HOVER_SETTLE_MS } from './panel.js?v=7bcdeaa';
+import { appById } from './content.js?v=7bcdeaa';
+import { restoreStudy, serializeStudy, TIMER_RECT } from './study.js?v=7bcdeaa';
+import { live, onLive, loadLive, isStale, stamp } from './live.js?v=7bcdeaa';
+import { onScores, scorefeed, todayET } from './scorefeed.js?v=7bcdeaa';
+import { sports, todaysGames } from './slate.js?v=7bcdeaa';
+import { makeViews } from './views.js?v=7bcdeaa';
+import { buildRooms, SPOTS } from './rooms.js?v=7bcdeaa';
+import { FOCUS_DISTANCE, pairs, sidePairs, previewFrame, readingPose } from './framing.js?v=7bcdeaa';
+const BUILD_BASE = '2.4.0';
 const buildId = () => BUILD_BASE;
 const prefix = location.pathname.includes('/lab/') || BUILD_BASE.endsWith('-lab') ? 'shq.lab.' : 'shq.';
 const LAYOUT_KEY = prefix + 'layout.v3',
@@ -62,6 +62,7 @@ const state = {
   scale: 1,
   tools: false,
   paired: false,
+  sideView: false,
   mode: null, // 'immersive-ar' | 'immersive-vr' while in a session
   lastMode: 'immersive-vr',
   pendingApp: null,
@@ -83,7 +84,7 @@ try {
   if (
     resume?.dock === state.dock &&
     state.dock === 'invest' &&
-    ['allocation', 'paper', null].includes(resume.wall)
+    ['allocation', 'factors', 'paper', null].includes(resume.wall)
   )
     state.investWall = resume.wall;
   const previous = resume?.sport;
@@ -224,7 +225,7 @@ const act = {
   setDock,
   redrawZone,
   onPick() {
-    if (state.focus) focusPanel('hero');
+    if (state.focus || (state.paired && state.sideView)) focusPanel('hero');
     else if (!state.mode) resetView();
     reader.scrollTop = 0;
   },
@@ -283,12 +284,42 @@ function undoLayout() {
   saveLayout();
   applyZone({ snap: true });
 }
+const sideNames = { invest: 'Compare', ops: 'Daily', sports: 'Clubs' };
+const readingLayout = () => (state.sideView ? sidePairs[state.dock] : pairs[state.dock]);
+function sideName() {
+  return state.dock === 'sports' && state.sportsArchive ? 'Archive' : sideNames[state.dock];
+}
 function drawDock(ctx, p) {
   function row(y, items) {
-    const w = (p.W - 32 - (items.length - 1) * 12) / items.length;
-    items.forEach(([id, label, fn, on], i) =>
-      p.button(id, 16 + i * (w + 12), y, w, 84, label, fn, { active: on, size: 31 }),
-    );
+    // Keep the largest hit areas for longer names. The room row uses a
+    // distinct accent so it cannot be mistaken for a panel or layout.
+    const weight = (label) => Math.max(6, label.length + 1);
+    const unit = (p.W - 32 - (items.length - 1) * 12) /
+      items.reduce((sum, [, label]) => sum + weight(label), 0);
+    let x = 16;
+    for (const [id, label, fn, on] of items) {
+      const w = unit * weight(label);
+      const accent = { invest: '#74dcff', ops: '#bcb8ff', sports: '#79e6ad', study: '#ffd19a' }[
+        id.startsWith('zone-') ? id.slice(5) : state.dock
+      ];
+      const hover = p.isHovered(id);
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, 84, 18);
+      ctx.fillStyle = on ? accent : hover ? '#34506a' : y === 16 ? '#1e344b' : '#17283d';
+      ctx.fill();
+      if (hover || (y === 16 && !on)) {
+        ctx.strokeStyle = hover ? '#fff' : accent;
+        ctx.lineWidth = hover ? 5 : 2;
+        ctx.stroke();
+      }
+      ctx.font = '600 32px "Inter","Segoe UI",system-ui,sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = on ? '#081522' : y === 16 ? accent : C.ink;
+      ctx.fillText(label, x + w / 2, y + 42, w - 14);
+      p.region(id, x, y, w, 84, fn);
+      x += w + 12;
+    }
   }
   row(
     16,
@@ -296,10 +327,11 @@ function drawDock(ctx, p) {
   );
   row(112, [
     ['all', 'Room', () => focusPanel(null), !state.focus && !state.paired],
-    ['pair', 'Pair', togglePair, state.paired],
+    ['pair', 'Pair', () => togglePair(), state.paired && !state.sideView],
     ...SCREENS[state.dock].map(([id]) => ['focus-' + id, labels[id], () => focusPanel(id), state.focus === id]),
   ]);
   row(208, [
+    ...(sideName() ? [['sides', sideName(), () => togglePair(true), state.paired && state.sideView]] : []),
     ['refresh', refreshLabel, refreshSources],
     ['recenter', 'Recenter', recenter],
     [
@@ -344,13 +376,7 @@ const dock = new Panel({
     ctx.beginPath();
     ctx.roundRect(0, 0, p.W, state.tools ? 404 : 308, 28);
     ctx.fill();
-    const saved = { face2: C.face2, line: C.line, ink: C.ink };
-    Object.assign(C, { face2: '#24305a', line: C.dockLine, ink: C.onDock });
-    try {
-      drawDock(ctx, p);
-    } finally {
-      Object.assign(C, saved);
-    }
+    drawDock(ctx, p);
   },
 });
 // The controller targets the dock even when a desk edge crosses the ray.
@@ -404,7 +430,7 @@ function setGoal(p) {
   const d = defaultSpot(p.id),
     saved = layout.t[slot(p.id)];
   if (state.paired) {
-    const [x, y, z, width, yaw = 0] = pairs[state.dock][p.id];
+    const [x, y, z, width, yaw = 0] = readingLayout()[p.id];
     p.goal.p.set(x, EYE + y, z);
     p.goal.q.setFromEuler(_e.set(0, yaw, 0, 'YXZ'));
     p.goal.s = width;
@@ -495,11 +521,12 @@ function paintQueued() {
 }
 let interactive = [dock.mesh];
 function applyZone({ snap = false } = {}) {
+  if (!state.paired) state.sideView = false;
   const staged = renderer.xr.isPresenting;
   for (const p of Object.values(panels)) {
     const on =
       zoneOf[p.id] === state.dock &&
-      (state.paired ? Object.hasOwn(pairs[state.dock], p.id) : !state.focus || state.focus === p.id);
+      (state.paired ? Object.hasOwn(readingLayout(), p.id) : !state.focus || state.focus === p.id);
     if (on) {
       setGoal(p);
       if (!p.mesh.visible || snap) {
@@ -615,16 +642,18 @@ function setDock(id) {
 }
 function showPanel(id, bringForward = false) {
   if (zoneOf[id] !== state.dock) return;
-  if (state.paired && !Object.hasOwn(pairs[state.dock], id)) return focusPanel(id);
+  if (state.paired && !Object.hasOwn(readingLayout(), id)) return focusPanel(id);
   if (state.focus || (!state.paired && bringForward && reader.hidden)) focusPanel(id);
   else if (!reader.hidden) {
     const card = panels[id].article;
     reader.scrollTop += card.getBoundingClientRect().top - reader.getBoundingClientRect().top - 28;
   }
 }
-function togglePair() {
+function togglePair(side = false) {
+  if (side && !sidePairs[state.dock]) return;
   for (const ptr of pointers) endDrag(ptr);
-  state.paired = !state.paired;
+  state.paired = !state.paired || state.sideView !== side;
+  state.sideView = state.paired && side;
   state.focus = null;
   if (!state.mode) resetView();
   applyZone({ snap: true });
@@ -826,11 +855,13 @@ function resetView() {
   yawPitch.pitch = active
     ? Math.atan2(readingPose(active.id, active.H / active.W, state.scale).rise, FOCUS_DISTANCE)
     : state.paired
-      ? state.dock === 'invest'
-        ? 0.22
-        : state.dock === 'sports'
-          ? 0.05
-          : 0.04
+      ? state.sideView
+        ? 0.17
+        : state.dock === 'invest'
+          ? 0.22
+          : state.dock === 'sports'
+            ? 0.05
+            : 0.04
       : state.dock === 'study'
         ? -0.05
         : 0.012;
@@ -981,6 +1012,7 @@ async function enterXR(mode) {
     state.lastMode = mode;
     const back = returnView?.room === state.dock ? returnView : null;
     state.paired = !!back?.paired;
+    state.sideView = !!back?.sideView;
     state.focus = back?.focus || null;
     returnView = null;
     const ar = mode === 'immersive-ar';
@@ -1023,7 +1055,7 @@ async function enterXR(mode) {
 }
 function onSessionEnd() {
   returnView =
-    state.pendingApp || state.nextMode ? { room: state.dock, paired: state.paired, focus: state.focus } : null;
+    state.pendingApp || state.nextMode ? { room: state.dock, paired: state.paired, sideView: state.sideView, focus: state.focus } : null;
   views.sports.clearPrivate();
   for (const ptr of pointers) endDrag(ptr);
   finishRecord();
@@ -1111,9 +1143,9 @@ function openLink(name, href) {
 const ui = document.getElementById('ui');
 const $ = (id) => document.getElementById(id);
 const descriptions = {
-  invest: 'Explore Agentic allocations and Apex paper research. Pair keeps the chart and research desk together.',
-  ops: 'Review projects and run evidence. Pair brings the queue and overview together.',
-  sports: 'NFL, NBA, MLB and Top 25 college football and men’s basketball. Open My leagues for fantasy and pools.',
+  invest: 'Compare puts Apex research beside Agentic targets. Pair links the market wall and research desk.',
+  ops: 'Daily puts the action queue beside Today. Pair links the queue and overview.',
+  sports: 'NFL, NBA, MLB and Top 25 college games. Clubs pairs the league picker with fantasy and pools.',
   study: 'Study FP511–513, take a practice quiz or review the offline FP513 cards.',
 };
 const sources = { paper: 'Apex paper', agentic: 'Agentic targets', ops: 'Operations', nfl: 'NFL archive' };
@@ -1295,7 +1327,8 @@ function updateFlat() {
     nav.append(b);
   }
   add('All', () => focusPanel(null), !state.focus && !state.paired);
-  add('Pair', togglePair, state.paired);
+  add('Pair', () => togglePair(), state.paired && !state.sideView);
+  if (sideName()) add(sideName(), () => togglePair(true), state.paired && state.sideView);
   const cards = [];
   for (const [id] of SCREENS[state.dock]) {
     add(labels[id], () => focusPanel(state.focus === id ? null : id), state.focus === id);
