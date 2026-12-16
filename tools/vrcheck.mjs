@@ -491,6 +491,7 @@ try {
     assert.equal(await page.evaluate(() => __shq.state.focus), id);
     await visiblePanels([id]);
     await sightlines(mode, room + ' focused');
+    await frames(30);
     await tap(id, '__focus');
     assert.equal(await page.evaluate(() => __shq.state.focus), null);
     await visiblePanels(panels[room]);
