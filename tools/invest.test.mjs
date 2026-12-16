@@ -202,3 +202,31 @@ test('no inferred cash, grades or private balances for missing or partial source
   draw('agentic').tap('agentic-tab-private');
   assert.ok(draw('agentic').has('account-performance'));
 });
+
+test('Agentic factor map sorts observed scores, preserves zero, and reopens the selected page', () => {
+  const { draw, state } = setup();
+  const names = live.agentic.data.names;
+  names[0].factors = { quality: { score: 0, asOf: null } };
+  for (let i = 1; i <= 5; i++) names.push({
+    ticker: 'Z' + i, weightPct: i,
+    factors: { quality: { score: i, asOf: '2020-01-01' } },
+  });
+  names.push({ ticker: 'NO', weightPct: 1 });
+  draw('agentic').tap('open-allocation');
+  draw('hero').tap('open-factors');
+  assert.match(draw('hero').text, /No single date/);
+  assert.match(draw('hero').text, /0\.0\nNo single date/);
+  draw('hero').tap('sort-quality');
+  assert.ok(!draw('hero').has('factor-AAA'));
+  draw('hero').tap('factors-next');
+  const page = draw('hero');
+  assert.ok(page.text.indexOf('AAA ›') < page.text.indexOf('NO ›'));
+  page.tap('factor-AAA');
+  assert.deepEqual(state.sel, { kind: 'agentic', id: 'AAA' });
+  draw('hero').tap('open-allocation');
+  assert.equal(state.investWall, 'factors');
+  assert.ok(draw('hero').has('factors-prev'));
+  names.splice(1);
+  assert.ok(!draw('hero').has('factors-prev'));
+  assert.ok(draw('hero').has('factor-AAA'));
+});
