@@ -402,21 +402,23 @@ export function makeInvestViews({ state, act }) {
     );
   }
   // Anchor labels to their actual price but separate hit boxes vertically.
-  function tags(p, s, tags, yAt, right, top, bottom) {
+  // Both lines are wall body size, so four tags need more height than the
+  // chart has: the column runs from under the top row to the Research desk button.
+  function tags(p, s, tags, yAt, right, top, bottom = 640) {
     const c = p.ctx,
-      gap = 107;
+      gap = 116;
     tags = tags.filter((t) => ok(t[2])).sort((a, b) => b[2] - a[2]);
     const ys = [];
-    tags.forEach((t, i) => ys.push(Math.max(top + 46, yAt(t[2]), i ? ys[i - 1] + gap : 0)));
-    for (let i = ys.length - 1; i >= 0; i--) ys[i] = Math.min(ys[i], bottom - 42 - (ys.length - 1 - i) * gap);
+    tags.forEach((t, i) => ys.push(Math.max(top + 56, yAt(t[2]), i ? ys[i - 1] + gap : 0)));
+    for (let i = ys.length - 1; i >= 0; i--) ys[i] = Math.min(ys[i], bottom - 56 - (ys.length - 1 - i) * gap);
     tags.forEach(([key, title, v, amount, color], i) => {
       const y = ys[i],
         id = 'tag-' + key;
       line(c, right, yAt(v), right + 32, y, color, 2);
-      box(c, right + 32, y - 46, 335, 99, p.isHovered(id) || state.read === id ? '#30475f' : muted, 12);
-      label(c, title, right + 48, y - 8, 32, color, 305);
-      fitValue(c, amount, right + 48, y + 37, 42, C.ink, 310);
-      p.region(id, right + 20, y - 50, 355, 104, () => inspectFromWall(id));
+      box(c, right + 32, y - 56, 350, 112, p.isHovered(id) || state.read === id ? '#30475f' : muted, 12);
+      fitValue(c, title, right + 46, y - 9, WALL, color, 324, 'left', false);
+      fitValue(c, amount, right + 46, y + 42, WALL, C.ink, 324);
+      p.region(id, right + 20, y - 58, 370, 116, () => inspectFromWall(id));
     });
   }
   // The published periods are independent snapshots. Use the same scale and
@@ -437,19 +439,19 @@ export function makeInvestViews({ state, act }) {
       max = Math.ceil(high / step) * step || (min < 0 ? 0 : step);
     const x = (v) => 792 + (745 * (v - min)) / (max - min),
       zero = x(0);
-    label(c, 'Through ' + date(r.asOf), 1000 + (s.bars.length > 1 ? 174 : 0), 126, 38, SUB, 470);
+    fitValue(c, 'Through ' + date(r.asOf), 1000 + (s.bars.length > 1 ? 174 : 0), 134, WALL, SUB, 470, 'left', false);
     dot(c, 627, 205, accent, 13);
-    label(c, s.sym, 657, 219, 40, C.ink, 214, 'left', true);
+    fitValue(c, s.sym, 657, 222, WALL, C.ink, 214);
     if (bench) {
       dot(c, 891, 205, SPY, 13);
-      label(c, 'SPY', 921, 219, 40, C.ink, 214, 'left', true);
+      label(c, 'SPY', 921, 222, WALL, C.ink, 214, 'left', true);
     }
     for (let n = 0; n <= Math.round((max - min) / step); n++) {
       const v = min + n * step,
         xx = x(v),
         base = Math.abs(v) < step / 100;
       line(c, xx, 260, xx, 586, base ? SUB : GRID, base ? 4 : 2);
-      label(c, (base ? '0' : String(+v.toPrecision(4))) + '%', xx, 633, 33, SUB, 128, 'center');
+      fitValue(c, (base ? '0' : String(+v.toPrecision(4))) + '%', xx, 636, WALL, SUB, (745 * step) / (max - min) - 18, 'center', false);
     }
     periods.forEach((n, i) => {
       const y = periods.length === 1 ? 424 : 336 + i * 175,
@@ -468,28 +470,28 @@ export function makeInvestViews({ state, act }) {
           fill.addColorStop(1, color);
           box(c, start, yy - 23, width, 46, fill, Math.min(5, width / 2));
         }
-        label(c, signed(v), 1748, yy + 15, 44, color, 192, 'right', true);
+        label(c, signed(v), 1748, yy + 16, WALL, color, 192, 'right', true);
       });
       p.region(id, 603, y - 80, 1156, 160, () => inspectFromWall(id));
     });
     // Plan tags have their own price axis, separate from percentage returns.
     const marks = levels(s),
       vals = marks.map((t) => t[2]);
-    label(c, 'Plan levels', 1804, 219, 40, C.ink, 340, 'left', true);
+    label(c, 'Plan levels', 1804, 222, WALL, C.ink, 340, 'left', true);
     if (vals.length) {
       const lo = Math.min(...vals),
         hi = Math.max(...vals);
       const y = (v) => (hi === lo ? 424 : 564 - (264 * (v - lo)) / (hi - lo));
       line(c, 1788, 300, 1788, 564, GRID, 4);
       for (const t of marks) dot(c, 1788, y(t[2]), t[4], 9);
-      tags(p, s, marks, y, 1788, 252, 612);
-    } else label(c, 'Unavailable', 1804, 333, 36, SUB);
+      tags(p, s, marks, y, 1788, 246);
+    } else label(c, 'Unavailable', 1804, 333, WALL, SUB);
     const n = periods.find((n) => 'return-' + n === state.read);
     const info =
       n && ok(r['spy' + n])
         ? n + ' months   ·   ' + signed(r['m' + n] - r['spy' + n], ' points') + ' vs SPY'
         : 'Select a period or plan level for details.';
-    label(c, info, 613, 701, 37, SUB, 1132);
+    fitValue(c, info, 613, 704, WALL, SUB, 1132, 'left', false);
   }
   function chart(p, s) {
     const c = p.ctx,
@@ -587,7 +589,7 @@ export function makeInvestViews({ state, act }) {
         label(c, 'Reward / risk', L, 590, WALL, C.ink);
         label(c, ok(rr) ? num(rr, 2) + '×' : '—', L + 360, 594, 62, C.ink, 391, 'left', true);
       }
-      tags(p, s, marks, Y, R, T, B);
+      tags(p, s, marks, Y, R, T - 8);
       label(c, 'Select a level for details.', L, 700, WALL, SUB);
       return;
     }
@@ -637,7 +639,7 @@ export function makeInvestViews({ state, act }) {
       dot(c, x, y, col, 10);
     }
     for (const low of lows) dot(c, X(rows.indexOf(low)), Y(low.low), C.blocked, 12);
-    tags(p, s, marks, Y, R, T - 8, B + 10);
+    tags(p, s, marks, Y, R, T - 8);
     // The desk also offers previous/next for sessions too close to pick by ray.
     rows.forEach((b, i) => {
       const start = i ? (X(i - 1) + X(i)) / 2 : L,
@@ -695,9 +697,9 @@ export function makeInvestViews({ state, act }) {
     const factors = state.investWall === 'factors';
     const plan = state.investWall === 'allocation' || factors;
     const key = plan ? 'agentic' : 'paper';
-    button(p, 'open-allocation', 48, 78, 378, 80, 'Agentic mix', () => wall('allocation'), AGENTIC, plan && !factors, WALL);
-    button(p, 'open-factors', 438, 78, 219, 80, 'Factors', () => wall('factors'), AGENTIC, factors, WALL);
-    button(p, 'open-paper-results', 669, 78, 417, 80, 'Apex paper vs SPY', () => wall('paper'), APEX, !plan, WALL);
+    button(p, 'open-allocation', 48, 78, 330, 80, 'Agentic mix', () => wall('allocation'), AGENTIC, plan && !factors, WALL);
+    button(p, 'open-factors', 390, 78, 219, 80, 'Factors', () => wall('factors'), AGENTIC, factors, WALL);
+    button(p, 'open-paper-results', 621, 78, 465, 80, 'Apex paper vs SPY', () => wall('paper'), APEX, !plan, WALL);
     button(p, 'back-stock', 1098, 78, 321, 80, stockTitle(), () => wall(null), C.ink, false, WALL);
     button(p, 'show-desk', 1431, 78, 184, 80, 'Desk', () => act.showPanel('desk', true), C.ink, false, WALL);
     stampAt(c, key, 2140, 134, 507, plan ? 'Plan · ' : 'Scan · ', WALL);
@@ -767,18 +769,18 @@ export function makeInvestViews({ state, act }) {
       );
       angle = end;
     });
-    label(c, selected ? 'Sector' : 'Planned', 335, 403, 39, SUB, 260, 'center');
-    fitValue(c, a.rows.length ? weight(selected?.weightPct ?? a.total) : '—', 335, 480, 69, C.ink, 255, 'center');
-    label(c, 'Target weights only', 335, 688, 39, AGENTIC, 590, 'center', true);
+    label(c, selected ? 'Sector' : 'Planned', 335, 400, WALL, SUB, 270, 'center');
+    fitValue(c, a.rows.length ? weight(selected?.weightPct ?? a.total) : '—', 335, 484, 69, C.ink, 255, 'center');
+    fitValue(c, 'Target weights only', 335, 692, WALL, AGENTIC, 570, 'center');
     label(c, selected ? selected.sector : 'Select a sector', 641, 221, 48, C.ink, 1010, 'left', true);
     if (selected)
       button(p, 'sector-back', 1735, 171, 408, 72, '‹ All sectors', () => {
         sector = null;
         pages.summary = 0;
         refresh();
-      });
-    else label(c, a.sectors.length + ' sectors', 2137, 221, 37, SUB, 420, 'right');
-    if (!groups.length) label(c, 'No published positive weights', 647, 426, 47, SUB, 1380);
+      }, C.ink, false, WALL);
+    else label(c, a.sectors.length + ' sectors', 2137, 224, WALL, SUB, 420, 'right');
+    if (!groups.length) label(c, 'No published positive weights', 647, 426, WALL, SUB, 1380);
     groups.slice(page * 5, page * 5 + 5).forEach((g, i) => {
       const idx = page * 5 + i,
         y = 253 + i * 77,
@@ -786,15 +788,15 @@ export function makeInvestViews({ state, act }) {
       const tint = color(selected ? a.sectors.indexOf(selected) : idx);
       box(c, 634, y, 1514, 70, p.isHovered(id) ? '#294357' : muted, 12);
       box(c, 635, y + 7, 9, 56, tint, 4);
-      label(c, selected ? g.ticker : g.sector, 667, y + 47, 38, C.ink, 510, 'left', true);
-      if (selected) label(c, 'Plan price   ' + money(g.spot), 1188, y + 47, 34, SUB, 442);
+      fitValue(c, selected ? g.ticker : g.sector, 667, y + 51, WALL, C.ink, 560);
+      if (selected) fitValue(c, 'Plan price   ' + money(g.spot), 1250, y + 51, WALL, SUB, 580, 'left', false);
       else {
-        box(c, 1192, y + 29, 495, 13, GRID, 6);
-        box(c, 1192, y + 29, Math.max(2, (495 * g.weightPct) / groups[0].weightPct), 13, tint, 4);
-        label(c, g.members.length + ' ' + (g.members.length === 1 ? 'name' : 'names'), 1720, y + 47, 32, SUB, 165);
+        box(c, 1250, y + 29, 330, 13, GRID, 6);
+        box(c, 1250, y + 29, Math.max(2, (330 * g.weightPct) / groups[0].weightPct), 13, tint, 4);
+        fitValue(c, g.members.length + ' ' + (g.members.length === 1 ? 'name' : 'names'), 1606, y + 51, WALL, SUB, 236, 'left', false);
       }
-      fitValue(c, weight(g.weightPct), 2048, y + 48, 42, C.ink, 163, 'right');
-      label(c, '›', 2080, y + 48, 43, tint);
+      fitValue(c, weight(g.weightPct), 2048, y + 51, WALL, C.ink, 190, 'right');
+      label(c, '›', 2080, y + 51, WALL, tint);
       p.region(id, 634, y, 1514, 70, () => {
         if (selected) pick('agentic', g.ticker);
         else {
@@ -812,12 +814,12 @@ export function makeInvestViews({ state, act }) {
           ? 'Select a stock for its chart'
           : 'Weights use published sectors',
       645,
-      692,
-      33,
+      696,
+      WALL,
       a.invalid ? APEX : SUB,
-      695,
+      700,
     );
-    if (groups.length > 5) pager(p, 'summary', groups.length, 5, 642, 1360, 790);
+    if (groups.length > 5) pager(p, 'summary', groups.length, 5, 646, 1385, 763, WALL);
   }
   function drawPaper(c, p, d) {
     label(c, 'Five-session paper results', 48, 233, 49, APEX, 770, 'left', true);
@@ -831,38 +833,38 @@ export function makeInvestViews({ state, act }) {
       const x = 48 + (i % 2) * 378,
         y = 261 + Math.floor(i / 2) * 155;
       box(c, x, y, 359, 137, muted);
-      label(c, k, x + 20, y + 47, 35, SUB, 324);
-      fitValue(c, v, x + 20, y + 111, 58, i === 2 ? tone(d.edge) : C.ink, 319);
+      label(c, k, x + 20, y + 52, WALL, SUB, 324);
+      fitValue(c, v, x + 20, y + 116, 58, i === 2 ? tone(d.edge) : C.ink, 319);
     });
-    label(c, 'Each graded paper pick counts equally.', 49, 620, 35, SUB, 749);
-    label(c, 'Account returns stay in Portfolio.', 49, 674, 35, SUB, 749);
-    const start = pager(p, 'summary', d.n, 5, 642, 1370, 775);
+    fitValue(c, 'Each graded pick counts equally.', 49, 628, WALL, SUB, 749, 'left', false);
+    fitValue(c, 'Account returns stay in Portfolio.', 49, 690, WALL, SUB, 749, 'left', false);
+    const start = pager(p, 'summary', d.n, 5, 646, 1500, 648, WALL);
     const max = Math.max(0.01, ...d.rows.map((r) => Math.abs(r.mark.alpha)));
     for (const [k, x] of [
       ['Pick / batch', 850],
-      ['Paper', 1200],
-      ['SPY', 1430],
+      ['Paper', 1290],
+      ['SPY', 1520],
       ['Edge in points', 1770],
     ])
-      label(c, k, x, 222, 34, SUB);
-    if (!d.n) label(c, 'No matched grades yet', 850, 405, 46, SUB);
+      label(c, k, x, 226, WALL, SUB);
+    if (!d.n) label(c, 'No matched grades yet', 850, 405, WALL, SUB);
     d.rows.slice(start, start + 5).forEach((r, i) => {
       const y = 248 + 77 * i,
         id = 'grade-' + (start + i),
         m = r.mark,
         tint = tone(m.alpha),
-        dx = (166 * m.alpha) / max;
+        dx = (110 * m.alpha) / max;
       box(c, 830, y, 1319, 69, p.isHovered(id) ? '#294357' : muted, 11);
-      label(c, r.sym, 850, y + 46, 37, C.ink, 163, 'left', true);
-      label(c, date(r.cohort), 1015, y + 46, 32, SUB, 165);
-      fitValue(c, signed(m.ret), 1200, y + 46, 37, C.ink, 217);
-      fitValue(c, signed(m.spyRet), 1430, y + 46, 37, SPY, 213);
-      line(c, 1833, y + 10, 1833, y + 58, SUB, 2);
-      if (dx) box(c, 1833 + Math.min(0, dx), y + 23, Math.max(2, Math.abs(dx)), 22, tint, 2);
-      fitValue(c, signed(m.alpha, ''), 2128, y + 46, 37, tint, 115, 'right');
+      fitValue(c, r.sym, 850, y + 51, WALL, C.ink, 190);
+      fitValue(c, date(r.cohort), 1056, y + 51, WALL, SUB, 214, 'left', false);
+      fitValue(c, signed(m.ret), 1290, y + 51, WALL, C.ink, 214);
+      fitValue(c, signed(m.spyRet), 1520, y + 51, WALL, SPY, 214);
+      line(c, 1866, y + 10, 1866, y + 58, SUB, 2);
+      if (dx) box(c, 1866 + Math.min(0, dx), y + 23, Math.max(2, Math.abs(dx)), 22, tint, 2);
+      fitValue(c, signed(m.alpha, ''), 2128, y + 51, WALL, tint, 140, 'right');
       p.region(id, 830, y, 1319, 69, () => pick('pos', r.sym, r.cohort));
     });
-    if (d.n) label(c, 'Select a pick to open its chart', 849, 692, 32, SUB, 496);
+    if (d.n) fitValue(c, 'Tap a pick for its chart', 849, 700, WALL, SUB, 630, 'left', false);
   }
   function summaryDesk(c, p) {
     const plan = state.investWall !== 'paper',
@@ -1013,8 +1015,10 @@ export function makeInvestViews({ state, act }) {
       pages[slot] = n + delta;
       refresh();
     };
-    if (n) button(p, key + '-prev', x, y, 180, 80, 'Previous', move(-1));
-    if (n + 1 < total) button(p, key + '-next', x + w - 180, y, 180, 80, 'Next', move(1));
+    // Wall pagers use the wall body size, so the back button takes the shorter word.
+    const big = font >= WALL;
+    if (n) button(p, key + '-prev', x, y, 180, 80, big ? 'Back' : 'Previous', move(-1), C.ink, false, big ? WALL : 36);
+    if (n + 1 < total) button(p, key + '-next', x + w - 180, y, 180, 80, 'Next', move(1), C.ink, false, big ? WALL : 36);
     label(
       p.ctx,
       (size === 1 ? String(n + 1) : n * size + 1 + '–' + Math.min(count, (n + 1) * size)) + ' of ' + count,
