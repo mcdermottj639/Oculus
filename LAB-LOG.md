@@ -4,6 +4,35 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
+## 2026-12-17 · 2.4.1 · Whole market wall at 1.5° body text (Claude, morning scheduled run)
+Started 3:34 AM ET at c2c8bde (2.4.0 on main, verified in emulation Dec 16 afternoon). No open PRs; the only other `claude/` branch on the remote is from Dec 4 and is already behind main, so no active claim. The blink work (2.3.4–2.3.8) is still live, verified in emulation and waiting for Jack's headset report, so this run stayed on the priority order: Investments, the wall text the Dec 16 handoff named.
+- Change (`src/invest.js`; `BUILD_BASE` 2.4.1): every text on the market wall is now 47 px (1.5° from the room centre) in all of its views. Before, the summary walls and the level tags were 32–44 px (1.0–1.4°).
+  - Level tags: both lines 47 px (were 32 and 42). The tag column now runs from under the top row down to the Research desk button, so four tags fit (112 px each).
+  - Agentic mix: sector rows, ring label, sector count, footer and "‹ All sectors" at 47 px. The weight bar is shorter (330 px, was 495) to make room for the sector name.
+  - Apex paper vs SPY: the four tiles, column heads, rows and footer at 47 px. Columns moved right, the edge bar is narrower (±110 px, was ±166). Two notes shortened: "Each graded pick counts equally." and "Tap a pick for its chart".
+  - Returns view: legend, axis numbers, values, "Through" date and the hint at 47 px.
+  - Wall pagers (mix, factors, paper): buttons at 47 px; the back button reads "Back" (was "Previous", which only fit at 36 px). The side screens keep "Previous". The top row gives "Apex paper vs SPY" 48 px more width so it no longer shrinks to 43 px.
+- Measure (emulated, desktop only; headless Chromium with the site's fonts, published feeds fetched live Dec 17, Agentic plan flagged stale on screen as it should be). A script outside the repo pressed through 12 wall states and read every text call on the wall canvas:
+
+| Wall state | Text under 47 px before | After |
+|---|---|---|
+| Agentic mix | 27 | 0 |
+| One sector open | 13 | 0 |
+| Factors | 2 | 0 |
+| Apex paper vs SPY | 39 | 0 |
+| Paper stock, closes | 9 | 1 (46 px, fitted stop note) |
+| Paper stock, plan | 8 | 0 |
+| Agentic stock, plan | 7 | 2 |
+| Returns view (synthetic returns set in the test page only) | 8 | 2 |
+
+  The two left on an Agentic name are the entry-zone range in its tag ("$465.00–$477.00", fitted to 37 px = 1.19°) and the stale price line (44 px). In every state after: no trimmed text, no overlapping text boxes, no overlapping hit areas, nothing off the canvas, no console errors.
+- Tests: `node --check` on src/*.js passes; repo tests 79/79 (Node 22.23.5). Full `tools/vrcheck.mjs` once after the change (iwer 2.9.2, Chromium via `CHROMIUM_PATH`, no replay files; it has no scope flag): the same 12 stages PASS, including "vr invest focus and controls" and "ar invest focus and controls" on the first run. Render counts identical to Dec 16 (vr invest 106 calls / 82,538 triangles / 73 MiB); upload peak invest 1. Exit 1 only for the usual ESPN CORS lines. INCOMPLETE: the check does not press a wall pager or a level tag in a session; those rest on the script's hit-area check and unchanged region ids. No before run of vrcheck today (before numbers are the Dec 16 log's).
+- Limitation: the Returns view could not be drawn from live data (the published plan carries no returns today), so its numbers above come from synthetic values set in the test page only. Nothing synthetic is in the repo or on the site.
+- Score (screen readability, wall only): 7.5 → 8/10, desktop evidence only. Other categories unchanged; best build entry unchanged. Headset sharpness, comfort and frame rate: **not verified**.
+- Screenshots viewed: 4 (paper results, paper stock, Agentic mix, Returns view; wall canvas reduced to 1500 px). Kept.
+
+**Handoff to the afternoon agent (next owner):** verify build 2.4.1 on main (`src/invest.js` only). On the Investments wall with trigger and pinch: (1) Agentic mix: open a sector, open a name, "‹ All sectors", Next and Back; (2) Apex paper vs SPY: Next and Back, open a pick; (3) stock view: each of the four level tags opens its details and none sits under "Research desk"; (4) Factors: Next and Back. Check a sector with a long name ("Communication Services" style) still fits its row, and that the timestamp still shows and turns red when stale. Run `CHROMIUM_PATH=/opt/pw-browsers/chromium node tools/vrcheck.mjs` and expect 12 PASS and vr invest 106 / 82,538. Look once at the published wall with Inter for any text that shrank. Next for the morning: the side screens' headers and second lines (1.15–1.43°), then the entry-zone tag.
+
 ## 2026-12-16 · Afternoon verification of 2.3.9 and Skyline 2.4.0 (Claude, scheduled run) · verified, kept
 Started at 7bcdeaa (main = 2.3.9 from the morning plus Jack's merged PR #1 "Skyline 2.4", BUILD_BASE 2.4.0). Diff since the last afternoon check (7a839fa): `src/invest.js` (morning wall text; 2.4 Factors view with sortable columns), `src/main.js` (new Compare / Daily / Clubs side-by-side reading layout, dock drawn by weight with room accents), `src/framing.js` (`sidePairs`), `src/live.js` (Ops: resolved blockers suppressed, how-to steps, partial-ledger flag), `src/operations.js`, `src/study.js` (Learned / Missed shortcuts on the timer screen), tests, `tools/vrcheck.mjs` (side-by-side and Factors steps). Shared input/layout changed, so I ran the full emulator check. 2.4 was not a morning-agent change; it arrived through Jack's own PR merge and I verified it the same way.
 - `node --check` on src/*.js passes; repo tests 79/79 (Node 22.23.5). Desktop smoke (local server, 1280×800): 13 panels, `__shq.pending()` 0, no console errors besides the ESPN 404/CORS line.
@@ -250,7 +279,7 @@ the whole list by impact, not only from Jack's latest complaints. Mark items don
 - [ ] Rooms feel like the same room with different backgrounds (Jack, Dec 3)
 - [ ] Lighting flat and dark; no real shadows (Jack, Dec 3; shadow maps tried and failed)
 - [x] Cloud screenshots can't load live data; replay it (see Dec 3 evening entry) — done 1.5.0 (replayed from a read-only clone of the published files)
-- [~] Investments: body text 1.0–1.4° and small labels 0.9–1.0° on the wall and side screens, under the 1.5° rule (1.5.0) — 2.3.1: side-screen values and tickers 1.5–1.8°; headers and second lines 1.15–1.43°; 2.3.9: wall stock view at 1.5° except the level tags
+- [~] Investments: body text 1.0–1.4° and small labels 0.9–1.0° on the wall and side screens, under the 1.5° rule (1.5.0) — 2.3.1: side-screen values and tickers 1.5–1.8°; headers and second lines 1.15–1.43°; 2.3.9: wall stock view at 1.5° except the level tags; 2.4.1: whole wall at 1.5° (see entry); side-screen headers and second lines remain
 - [ ] Investments: Agentic Performance and Activity are locked; the encrypted reader is not built (1.5.0)
 - [ ] Investments: only the first paper batch has stored daily bars; the second shows levels only (data, not code)
 - [ ] Investments: mixed-reality layout of the four new screens is untested (1.5.0)
@@ -261,7 +290,10 @@ the whole list by impact, not only from Jack's latest complaints. Mark items don
 - [x] Leaving Focus or Pair painted every returning screen in one frame (2.3.5) — fixed 2.3.6: hidden until painted, one per frame
 - [x] Entering a session still paints every screen of the room in one frame (2.3.6) — measured 2.3.8: not so, entry sends 2 (wall and dock)
 - [x] A press sent the pressed screen, a queued screen and the dock in one frame (measured 2.3.8) — fixed 2.3.8: one per frame in six of eight room stages
-- [ ] Investments wall: level tags are 1.0°/1.34° and fill the chart height; Returns view and summary walls still have 33–44 px text (2.3.9)
+- [x] Investments wall: level tags are 1.0°/1.34° and fill the chart height; Returns view and summary walls still have 33–44 px text (2.3.9) — fixed 2.4.1
+- [ ] Investments wall: an entry-zone range in its tag shrinks to 37 px (1.19°); the tag is 350 px wide and the range needs about 410 (2.4.1)
+- [ ] Investments wall: with SPY comparison on, the footer still shows the stop note instead of the comparison hint (2.4.1, seen in the script)
+- [ ] `tools/vrcheck.mjs` does not press a wall pager or level tag in a session, and has no text-size check; the wall measure script lives outside the repo (2.4.1)
 - [ ] Investments wall: with one name line there is an empty line under the name; a short paper history (4 closes) leaves the chart mostly empty (2.3.9)
 - [ ] Session entry and passthrough Sports still have a frame with two screen uploads; VR Sports sends three 1024 px room textures in one frame on first visit (2.3.8)
 - [x] vrcheck passthrough Study: trigger press after hovering the deck's Focus control did not register in 1 of 3 runs (Dec 14 afternoon, 2.3.8); emulator timing suspected — Dec 16: 3 of 3 runs on 2.4.0 and 1 of 1 on 2.3.9 (Invest); fixed in vrcheck with a 30-frame settle after Focus
