@@ -58,3 +58,18 @@ export const sidePairs = {
   ops: sidePair('needs', 'today', 1.38),
   sports: sidePair('league', 'game', 1.32),
 };
+
+// A temporary reading path is local to this room and session, never part of saved poses.
+// Programmatic jumps (including changing scale) retain the origin. Only activating
+// the focused panel again goes back. An explicit Room action always leaves reading mode.
+export function focusTransition(view, id, toggle = false) {
+  const origin = view.paired
+    ? { room: view.dock, side: view.sideView }
+    : view.focus && view.focusOrigin?.room === view.dock ? view.focusOrigin : null;
+  const returning = !!id && toggle && view.focus === id;
+  if (!id || returning) {
+    const paired = returning && !!origin;
+    return { focus: null, paired, sideView: paired && origin.side, focusOrigin: null };
+  }
+  return { focus: id, paired: false, sideView: false, focusOrigin: origin };
+}

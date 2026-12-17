@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FOCUS_DISTANCE, pairs, previewFrame, readingPose } from '../src/framing.js';
+import { FOCUS_DISTANCE, focusTransition, pairs, previewFrame, readingPose, sidePairs } from '../src/framing.js';
 test('each room pairs exactly two distinct reading surfaces in front of the wearer', () => {
   assert.deepEqual(Object.keys(pairs).sort(), ['invest', 'ops', 'sports', 'study']);
   for (const pair of Object.values(pairs)) {
@@ -64,8 +64,7 @@ test('reading views keep a comfortable distance and their earlier angular size',
     }
 });
 
-test('side monitors are a separate reading preset and stay clear of the worktop', async () => {
-  const { sidePairs } = await import('../src/framing.js');
+test('side monitors are a separate reading preset and stay clear of the worktop', () => {
   const names = { invest: ['apex', 'agentic'], ops: ['needs', 'today'], sports: ['league', 'game'] };
   assert.deepEqual(Object.keys(sidePairs).sort(), Object.keys(names).sort());
   for (const [room, pair] of Object.entries(sidePairs)) {
@@ -80,4 +79,28 @@ test('side monitors are a separate reading preset and stay clear of the worktop'
       assert.ok(1.2 + y - (room === 'ops' ? 850 / 900 : 1.1) * w / 2 >= 0.8);
     }
   }
+});
+
+test('temporary focus returns to the exact reading preset even after another panel or zoom', () => {
+  for (const [room, pair] of [...Object.entries(pairs), ...Object.entries(sidePairs)]) {
+    const initial = { dock: room, paired: true, sideView: pair === sidePairs[room], focus: null, focusOrigin: null };
+    const [first, second] = Object.keys(pair);
+    const open = { ...initial, ...focusTransition(initial, first) };
+    assert.equal(open.paired, false);
+    assert.equal(open.focus, first);
+    assert.deepEqual(focusTransition(open, first), focusTransition(initial, first), 'refocus is idempotent');
+    const next = { ...open, ...focusTransition(open, second) };
+    assert.deepEqual({ ...next, ...focusTransition(next, second, true) }, initial);
+    assert.deepEqual({ ...open, ...focusTransition(open, first, true) }, initial);
+  }
+});
+
+test('Room overrides the saved pair and an old room cannot leak its focus origin', () => {
+  const room = { focus: null, paired: false, sideView: false, focusOrigin: null };
+  const compare = { dock: 'invest', ...room, paired: true, sideView: true };
+  const open = { ...compare, ...focusTransition(compare, 'hero') };
+  assert.deepEqual(focusTransition(open, null), room);
+  assert.deepEqual(focusTransition({ ...open, dock: 'study' }, 'hero', true), room);
+  const plain = { ...room, dock: 'invest', focus: 'hero' };
+  assert.deepEqual(focusTransition(plain, 'hero', true), room);
 });

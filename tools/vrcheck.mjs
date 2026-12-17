@@ -354,11 +354,14 @@ try {
       { id, region, dx },
     );
     if (dx) await frames(3);
-    else
-      await wait(
-        ([id, region]) => (id === 'dock' ? __shq.dock : __shq.panels[id]).isHovered(region),
-        [id, region],
-      );
+    else {
+      // A moving panel can leave the previous highlight under the pointer for a frame.
+      if (region === '__focus' || region.startsWith('focus-')) await frames(2);
+      await wait(([id, region]) => {
+        const p = id === 'dock' ? __shq.dock : __shq.panels[id];
+        return p.mesh.visible && p.isHovered(region) && !p.hoverNext;
+      }, [id, region]);
+    }
   }
   async function press(value) {
     await page.evaluate((v) => {
@@ -496,6 +499,18 @@ try {
     assert.equal(await page.evaluate(() => __shq.state.focus), null);
     await visiblePanels(panels[room]);
   }
+  async function returnToPair(id, expected, side, byDock) {
+    const activate = () => byDock ? tap('dock', 'focus-' + id) : tap(id, '__focus');
+    await activate();
+    await visiblePanels([id]);
+    await frames(3);
+    await activate();
+    await visiblePanels(expected);
+    assert(await page.evaluate((side) => {
+      const s = __shq.state;
+      return s.focus === null && s.paired && s.sideView === side && !s.focusOrigin;
+    }, side), 'Return to original reading preset');
+  }
   async function pair(mode, room) {
     const paired = {
       invest: ['hero', 'desk'],
@@ -507,11 +522,14 @@ try {
     assert(await page.evaluate(() => __shq.state.paired && !__shq.state.focus), 'Pair mode');
     await visiblePanels(paired[room]);
     await sightlines(mode, room + ' paired');
+    await returnToPair(paired[room][0], paired[room], false, false);
     const sides = { invest: ['apex', 'agentic'], ops: ['needs', 'today'], sports: ['league', 'game'] };
     if (sides[room]) {
       await tap('dock', 'sides');
       await visiblePanels(sides[room]);
       await sightlines(mode, room + ' side by side');
+      if (room === 'invest') await returnToPair('apex', sides[room], true, false);
+      await returnToPair(sides[room][1], sides[room], true, true);
       await tap('dock', 'pair');
       await visiblePanels(paired[room]);
     }
@@ -977,6 +995,10 @@ try {
     await tap('dock', 'layout');
     await tap('dock', 'hand');
     await sightlines(mode, 'left dock with layout controls');
+    await tap('dock', 'sides');
+    await returnToPair('agentic', ['apex', 'agentic'], true, true);
+    await tap('dock', 'all');
+    assert(distance(await pose(), saved[mode]) < 0.005, 'Pair changed the moved position');
     await tap('dock', 'hand');
     await tap('dock', 'reset');
     assert(distance(await pose(), before) < 0.005, 'Reset did not restore the starting position');

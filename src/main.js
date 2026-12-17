@@ -9,8 +9,8 @@ import { onScores, scorefeed, todayET } from './scorefeed.js';
 import { sports, todaysGames } from './slate.js';
 import { makeViews } from './views.js';
 import { buildRooms, SPOTS } from './rooms.js';
-import { FOCUS_DISTANCE, pairs, sidePairs, previewFrame, readingPose } from './framing.js';
-const BUILD_BASE = '2.4.1';
+import { FOCUS_DISTANCE, pairs, sidePairs, previewFrame, readingPose, focusTransition } from './framing.js';
+const BUILD_BASE = '2.4.2';
 const buildId = () => BUILD_BASE;
 const prefix = location.pathname.includes('/lab/') || BUILD_BASE.endsWith('-lab') ? 'shq.lab.' : 'shq.';
 const LAYOUT_KEY = prefix + 'layout.v3',
@@ -62,6 +62,7 @@ const state = {
   scale: 1,
   tools: false,
   paired: false,
+  focusOrigin: null,
   sideView: false,
   mode: null, // 'immersive-ar' | 'immersive-vr' while in a session
   lastMode: 'immersive-vr',
@@ -272,6 +273,7 @@ function resetLayout(all = false) {
   state.scale = 1;
   state.paired = false;
   state.focus = null;
+  state.focusOrigin = null;
   saveLayout();
   if (!state.mode) resetView();
   applyZone({ snap: true });
@@ -316,7 +318,9 @@ function drawDock(ctx, p) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = on ? '#081522' : y === 16 ? accent : C.ink;
-      ctx.fillText(label, x + w / 2, y + 42, w - 14);
+      // Keep the button width and hit region stable when it becomes a return action.
+      const caption = on && id.startsWith('focus-') ? 'Back' : label;
+      ctx.fillText(caption, x + w / 2, y + 42, w - 14);
       p.region(id, x, y, w, 84, fn);
       x += w + 12;
     }
@@ -328,7 +332,7 @@ function drawDock(ctx, p) {
   row(112, [
     ['all', 'Room', () => focusPanel(null), !state.focus && !state.paired],
     ['pair', 'Pair', () => togglePair(), state.paired && !state.sideView],
-    ...SCREENS[state.dock].map(([id]) => ['focus-' + id, labels[id], () => focusPanel(id), state.focus === id]),
+    ...SCREENS[state.dock].map(([id]) => ['focus-' + id, labels[id], () => toggleFocus(panels[id]), state.focus === id]),
   ]);
   row(208, [
     ...(sideName() ? [['sides', sideName(), () => togglePair(true), state.paired && state.sideView]] : []),
@@ -636,6 +640,7 @@ function setDock(id) {
   }
   state.paired = false;
   state.focus = null;
+  state.focusOrigin = null;
   if (!state.mode) resetView();
   applyZone({ snap: true });
   if (id === 'sports') views.sports.refresh();
@@ -655,19 +660,19 @@ function togglePair(side = false) {
   state.paired = !state.paired || state.sideView !== side;
   state.sideView = state.paired && side;
   state.focus = null;
+  state.focusOrigin = null;
   if (!state.mode) resetView();
   applyZone({ snap: true });
 }
-function focusPanel(id) {
+function focusPanel(id, toggle = false) {
   if (id && zoneOf[id] !== state.dock) return;
   for (const ptr of pointers) endDrag(ptr);
-  state.paired = false;
-  state.focus = id;
+  Object.assign(state, focusTransition(state, id, toggle));
   if (!state.mode) resetView();
   applyZone({ snap: true });
 }
 function toggleFocus(p) {
-  focusPanel(state.focus === p.id ? null : p.id);
+  focusPanel(p.id, true);
 }
 function setScale(v) {
   state.scale = Math.round(Math.min(1.25, Math.max(0.8, v)) * 100) / 100;
@@ -1014,6 +1019,7 @@ async function enterXR(mode) {
     state.paired = !!back?.paired;
     state.sideView = !!back?.sideView;
     state.focus = back?.focus || null;
+    state.focusOrigin = back?.focusOrigin || null;
     returnView = null;
     const ar = mode === 'immersive-ar';
     scene.background = ar ? null : VOID;
@@ -1055,7 +1061,7 @@ async function enterXR(mode) {
 }
 function onSessionEnd() {
   returnView =
-    state.pendingApp || state.nextMode ? { room: state.dock, paired: state.paired, sideView: state.sideView, focus: state.focus } : null;
+    state.pendingApp || state.nextMode ? { room: state.dock, paired: state.paired, sideView: state.sideView, focus: state.focus, focusOrigin: state.focusOrigin } : null;
   views.sports.clearPrivate();
   for (const ptr of pointers) endDrag(ptr);
   finishRecord();
@@ -1064,6 +1070,7 @@ function onSessionEnd() {
   state.mode = null;
   state.paired = false;
   state.focus = null;
+  state.focusOrigin = null;
   scene.background = VOID;
   renderer.setClearColor(0x000000, 1);
   camera.position.set(0, EYE, 0);
@@ -1324,6 +1331,10 @@ function updateFlat() {
     b.onclick = fn;
     b.setAttribute('aria-pressed', String(on));
     if (on) b.className = 'primary';
+    if (on && state.focus) {
+      const target = state.focusOrigin?.side ? sideName() : state.focusOrigin ? 'Pair' : 'Room';
+      b.title = 'Return to ' + target;
+    }
     nav.append(b);
   }
   add('All', () => focusPanel(null), !state.focus && !state.paired);
@@ -1331,7 +1342,7 @@ function updateFlat() {
   if (sideName()) add(sideName(), () => togglePair(true), state.paired && state.sideView);
   const cards = [];
   for (const [id] of SCREENS[state.dock]) {
-    add(labels[id], () => focusPanel(state.focus === id ? null : id), state.focus === id);
+    add(labels[id], () => toggleFocus(panels[id]), state.focus === id);
     if (stacked && panels[id].mesh.visible) cards.push(panels[id].article);
   }
   if (reader.firstChild !== cards[0] || reader.childElementCount !== cards.length) {
