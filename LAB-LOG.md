@@ -4,6 +4,33 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
+## 2026-12-18 · 2.4.2 · Apex and Agentic screens at 1.5° body text (Claude, morning scheduled run)
+Started 3:34 AM ET at 810c375 (2.4.1 on main, verified in emulation Dec 17 afternoon). Open PR #2 (`codex/quest-focus-return`: `src/framing.js`, `src/main.js`, `tools/framing.test.mjs`, `tools/vrcheck.mjs`) is active GPT work, so this run stayed out of those files except the one-line `BUILD_BASE` bump. The blink work (2.3.4–2.3.8) is still live and waiting for Jack's headset report, so this run took the next Investments step the Dec 17 handoff named: the side screens.
+- Change (`src/invest.js`; `BUILD_BASE` 2.4.2): every text on the Apex and Agentic screens is now at least 44 px, which is 1.5° at their 2.6 m seat (1.54 m over 1000 px). Before, 5–28 texts per view were 29–43 px (1.0–1.46°).
+  - Both screens: tabs, pager, buttons, column heads and source time at 44 px. Tabs share the spare width, so "Buy radar" keeps its size. The pager's back button reads "Back", as on the wall.
+  - Agentic: "Planned weight" was cut to "Planned wei…" on the live site at 40 px; it now shows whole. "Phasing out", "Planned weights only" and the Locked tab's button at 44 px.
+  - Apex live book: status line and note at 44 px. The note is shorter so it still fits three lines: "Holdings, leverage, cushion, stops, targets and Buy tickets come from the encrypted Portfolio file, unlocked here." Title text unchanged.
+  - Apex research panel: rows are 116 px tall (were 101) with two 44 px lines. Tracked: ticker, batch date and return on the first line; "Low ≤ stop" and the price source ("Scan · Dec 17") on the second. Buy radar: the setup sits under the ticker. Results: columns moved left, head reads "5 sessions". The pager (Back / Next 150 px wide) and a wider "Results wall" button sit on the bottom line (y 1010–1090 of 1100). Still two rows per page.
+- Measure (emulated, desktop only; headless Chromium, Inter loaded, published feeds fetched live Dec 18: Apex research Dec 17 7:57 AM ET, Agentic plan Dec 9 flagged stale in red). A script outside the repo pressed each tab and pager through its own region action and read every text call on both canvases:
+
+| Screen state (page 1) | Text under 44 px before | After |
+|---|---|---|
+| Apex · Tracked | 23 | 0 |
+| Apex · Buy radar | 21 | 0 |
+| Apex · Results | 27 | 0 |
+| Apex · Risk | 17 | 0 |
+| Agentic · Weights | 9 (and 1 cut off) | 0 |
+| Agentic · Targets | 10 | 0 |
+| Agentic · Locked | 5 | 0 |
+
+  All 14 states after (page 2 of each list and a selected row included): no trimmed text, no overlapping text boxes, no overlapping hit areas, nothing off the canvas, no console errors, `__shq.pending()` 0. The same 14 states are clean with system fonts (Google Fonts blocked).
+- Edge values (synthetic, set in the test page only, nothing in the repo): a five-letter ticker, "Low ≤ stop" with a "Close ·" line, a phasing-out Agentic name, five-digit prices, a 100% tech line and both sources unavailable all fit at 44 px. Two limits: a setup label over about 20 letters is cut with "…", and a SPY return of −14.7% shrinks to 43 px.
+- Tests: `node --check` on src/*.js passes; repo tests 79/79 (Node 22.23.5). `CHROMIUM_PATH=/opt/pw-browsers/chromium node tools/vrcheck.mjs` once after the change (iwer 2.9.2 and Playwright via `npm ci --prefix tools`, published feeds live, no replay files; it has no scope flag): 12/12 PASS, including "vr invest focus and controls" and "ar invest focus and controls". vr invest 106 calls / 82,538 triangles / 73 MiB, upload peak 1; vr entry peak 2: all the same as Dec 17. Exit 1 only for the four usual ESPN CORS lines. INCOMPLETE: no before run of vrcheck today (before numbers are the Dec 17 log's); vrcheck does not press a side-screen tab, row or pager in a session, so those rest on the script's region check and unchanged region ids; no `--data` replay (the feed path did not change, values on screen were read from the live files).
+- Score (screen readability, Investments): side screens 7 → 8/10, level with the wall; desktop evidence only. Other categories unchanged; best build entry unchanged. Headset sharpness, comfort and frame rate: **not verified**.
+- Screenshots viewed: 3 (Apex Results and Tracked; Agentic Weights and Apex Buy radar; the edge-value pair), each two canvases reduced to 700 px. Kept.
+
+**Handoff to the afternoon agent (next owner):** verify build 2.4.2 on main (`src/invest.js` only, plus the `BUILD_BASE` line). On the Apex and Agentic screens with trigger and pinch: (1) Apex: each of the four tabs, Next and Back, select a row on Tracked, Buy radar, Results and Risk and see the wall follow, "Results wall"; (2) Agentic: the three tabs, Next and Back, select a name, "Allocation wall", the Locked tab's button; (3) check that no text is cut or overlapping on the published site with Inter, that the Apex source time and the red "Plan · Stale" time still show, and that the bottom row of Apex (pager and "Results wall") is fully inside the screen frame in the room. Run `CHROMIUM_PATH=/opt/pw-browsers/chromium node tools/vrcheck.mjs` and expect 12 PASS and vr invest 106 / 82,538. PR #2 is open on `src/main.js` and `tools/vrcheck.mjs`; leave those to its owner. Next for the morning: the research desk's text sizes at its own distance, then the wall's entry-zone tag.
+
 ## 2026-12-17 · Afternoon verification of 2.4.1 (Claude, scheduled run) · verified, kept
 Started at 7e63041 (main = 2.4.1, BUILD_BASE 2.4.1). Diff since the last afternoon check (c2c8bde): `src/invest.js` (wall text sizes, tag column, pager labels), `src/main.js` (BUILD_BASE only), LAB-LOG. No input, focus or `panel.js` change, but vrcheck has no scope flag, so I ran it whole. No data source or fetch path changed, so no `--data` replay. Optional fix skipped (budget used by the baseline rerun below).
 - `node --check` on src/*.js passes; repo tests 79/79 (Node 22.23.5).
@@ -291,7 +318,7 @@ the whole list by impact, not only from Jack's latest complaints. Mark items don
 - [ ] Rooms feel like the same room with different backgrounds (Jack, Dec 3)
 - [ ] Lighting flat and dark; no real shadows (Jack, Dec 3; shadow maps tried and failed)
 - [x] Cloud screenshots can't load live data; replay it (see Dec 3 evening entry) — done 1.5.0 (replayed from a read-only clone of the published files)
-- [~] Investments: body text 1.0–1.4° and small labels 0.9–1.0° on the wall and side screens, under the 1.5° rule (1.5.0) — 2.3.1: side-screen values and tickers 1.5–1.8°; headers and second lines 1.15–1.43°; 2.3.9: wall stock view at 1.5° except the level tags; 2.4.1: whole wall at 1.5° (see entry); side-screen headers and second lines remain
+- [~] Investments: body text 1.0–1.4° and small labels 0.9–1.0° on the wall and side screens, under the 1.5° rule (1.5.0) — 2.3.1: side-screen values and tickers 1.5–1.8°; headers and second lines 1.15–1.43°; 2.3.9: wall stock view at 1.5° except the level tags; 2.4.1: whole wall at 1.5° (see entry); 2.4.2: Apex and Agentic screens at 1.5° throughout (see entry); the research desk is not yet measured
 - [ ] Investments: Agentic Performance and Activity are locked; the encrypted reader is not built (1.5.0)
 - [ ] Investments: only the first paper batch has stored daily bars; the second shows levels only (data, not code)
 - [ ] Investments: mixed-reality layout of the four new screens is untested (1.5.0)
@@ -303,6 +330,9 @@ the whole list by impact, not only from Jack's latest complaints. Mark items don
 - [x] Entering a session still paints every screen of the room in one frame (2.3.6) — measured 2.3.8: not so, entry sends 2 (wall and dock)
 - [x] A press sent the pressed screen, a queued screen and the dock in one frame (measured 2.3.8) — fixed 2.3.8: one per frame in six of eight room stages
 - [x] Investments wall: level tags are 1.0°/1.34° and fill the chart height; Returns view and summary walls still have 33–44 px text (2.3.9) — fixed 2.4.1
+- [ ] Apex research panel: a setup label over about 20 letters is cut with "…"; still only two rows per page (2.4.2)
+- [ ] Research desk: text sizes not measured against 1.5° at its distance (2.4.2)
+- [ ] `tools/vrcheck.mjs` does not press a side-screen tab, row or pager in a session; wait for PR #2 before editing it (2.4.2)
 - [ ] Investments wall: an entry-zone range in its tag shrinks to 37 px (1.19°); the tag is 350 px wide and the range needs about 410 (2.4.1)
 - [ ] Investments wall: with SPY comparison on, the footer still shows the stop note instead of the comparison hint (2.4.1, seen in the script)
 - [ ] `tools/vrcheck.mjs` does not press a wall pager or level tag in a session, and has no text-size check; the wall measure script lives outside the repo (2.4.1)

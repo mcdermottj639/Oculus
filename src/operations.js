@@ -1,8 +1,8 @@
 // Three connected surfaces: decisions, automation evidence and room/app navigation.
-import { C, text, roundRect } from './panel.js?v=810c375';
-import { makeMarks, identity } from './opstracking.js?v=810c375';
-import { APPS, CARDS } from './content.js?v=810c375';
-import { live, stamp, isStale, loadLive } from './live.js?v=810c375';
+import { C, text, roundRect } from './panel.js?v=e4bf32d';
+import { makeMarks, identity } from './opstracking.js?v=e4bf32d';
+import { APPS, CARDS } from './content.js?v=e4bf32d';
+import { live, stamp, isStale, loadLive } from './live.js?v=e4bf32d';
 
 const pad = 44,
   ice = '#87d8ff',
