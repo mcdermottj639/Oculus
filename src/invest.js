@@ -22,7 +22,9 @@ const srcDate = (key) => (isStale(key) ? 'Stale · ' : '') + date(live[key]?.dat
 const muted = 'rgba(172,205,236,.08)';
 const font = '"Inter","Segoe UI",system-ui,sans-serif';
 // Wall body text: 47 px is 1.5° from the room centre (3.9 m of arc over 2200 px at 3.2 m).
+// Side screens (Apex, Agentic): 44 px is 1.5° at their 2.6 m seat (1.54 m over 1000 px).
 const WALL = 47,
+  SIDE = 44,
   SPY_W = 196;
 
 function label(ctx, s, x, y, size, color = C.ink, max, align = 'left', bold = false) {
@@ -99,8 +101,8 @@ function unavailable(c, p, key, name, y = p.H / 2 - 40) {
   const src = live[key],
     loading = src.state === 'loading';
   label(c, name, p.W / 2, y, 54, key === 'paper' ? APEX : AGENTIC, p.W - 96, 'center', true);
-  label(c, loading ? 'Loading…' : 'Source unavailable', p.W / 2, y + 68, 39, SUB, p.W - 96, 'center');
-  if (!loading) button(p, 'retry', p.W / 2 - 160, y + 100, 320, 82, 'Refresh', loadLive);
+  label(c, loading ? 'Loading…' : 'Source unavailable', p.W / 2, y + 68, SIDE, SUB, p.W - 96, 'center');
+  if (!loading) button(p, 'retry', p.W / 2 - 160, y + 100, 320, 82, 'Refresh', loadLive, C.ink, false, SIDE);
 }
 function linesOf(c, s, w, size) {
   c.font = '500 ' + size + 'px ' + font;
@@ -985,13 +987,20 @@ export function makeInvestViews({ state, act }) {
     chart(p, s);
   }
 
-  function tabs(p, panel, items, x, y, width, accent) {
-    const w = (width + 12) / items.length - 12;
-    items.forEach(([id, title], i) =>
+  function tabs(p, panel, items, x, y, width, accent, size = 36) {
+    // Side-screen tabs share the spare width equally, so a longer title keeps its full size.
+    const c = p.ctx,
+      even = (width + 12) / items.length - 12;
+    c.font = '600 ' + size + 'px ' + font;
+    const widths = items.map(([, title]) => c.measureText(title).width),
+      pad = (width - 12 * (items.length - 1) - widths.reduce((a, b) => a + b, 0)) / items.length;
+    let at = x;
+    items.forEach(([id, title], i) => {
+      const w = size >= SIDE && pad >= 28 ? widths[i] + pad : even;
       button(
         p,
         panel + '-tab-' + id,
-        x + i * (w + 12),
+        at,
         y,
         w,
         82,
@@ -1002,10 +1011,12 @@ export function makeInvestViews({ state, act }) {
         },
         accent,
         state.tab[panel] === id,
-      ),
-    );
+        size,
+      );
+      at += w + 12;
+    });
   }
-  function pager(p, key, count, size, y, x = 48, w = 904, font = 35) {
+  function pager(p, key, count, size, y, x = 48, w = 904, font = 35, bw = 180) {
     // Returning to a tab should restore the page the user left there.
     const slot = state.tab[key] ? key + '/' + state.tab[key] : key;
     const total = Math.ceil(count / size),
@@ -1015,10 +1026,10 @@ export function makeInvestViews({ state, act }) {
       pages[slot] = n + delta;
       refresh();
     };
-    // Wall pagers use the wall body size, so the back button takes the shorter word.
-    const big = font >= WALL;
-    if (n) button(p, key + '-prev', x, y, 180, 80, big ? 'Back' : 'Previous', move(-1), C.ink, false, big ? WALL : 36);
-    if (n + 1 < total) button(p, key + '-next', x + w - 180, y, 180, 80, 'Next', move(1), C.ink, false, big ? WALL : 36);
+    // Wall and side-screen pagers use their body size, so the back button takes the shorter word.
+    const big = font >= SIDE;
+    if (n) button(p, key + '-prev', x, y, bw, 80, big ? 'Back' : 'Previous', move(-1), C.ink, false, big ? font : 36);
+    if (n + 1 < total) button(p, key + '-next', x + w - bw, y, bw, 80, 'Next', move(1), C.ink, false, big ? font : 36);
     label(
       p.ctx,
       (size === 1 ? String(n + 1) : n * size + 1 + '–' + Math.min(count, (n + 1) * size)) + ' of ' + count,
@@ -1026,16 +1037,16 @@ export function makeInvestViews({ state, act }) {
       y + (font >= 40 ? 54 : 53),
       font,
       SUB,
-      w - 370,
+      w - 2 * bw - 10,
       'center',
     );
     return n * size;
   }
-  // Default list: the Agentic screen, four tall rows so body text stays near 1.5° at the 2.6 m seat.
+  // Default list: the Agentic screen, four tall rows so body text stays at 1.5° at the 2.6 m seat.
   // Apex passes its compact research-panel layout.
-  const FULL_LIST = { top: 365, rows: 4, step: 137, rowH: 126, pagerY: 921, pagerW: 904, pagerFont: 40, emptyY: 570 };
+  const FULL_LIST = { top: 365, rows: 4, step: 137, rowH: 126, pagerY: 921, pagerW: 904, pagerFont: SIDE, emptyY: 570 };
   function sideList(p, key, rows, draw, at = FULL_LIST) {
-    const start = pager(p, key, rows.length, at.rows, at.pagerY, 48, at.pagerW, at.pagerFont);
+    const start = pager(p, key, rows.length, at.rows, at.pagerY, 48, at.pagerW, at.pagerFont, at.pagerBtn);
     if (!rows.length) {
       label(p.ctx, 'No records available', 48, at.emptyY, 45, SUB);
       return;
@@ -1051,25 +1062,38 @@ export function makeInvestViews({ state, act }) {
   // Apex screen (Jack, Dec 10 2026): the main area is reserved for the live Apex book, which
   // arrives only as Portfolio's encrypted file unlocked in the headset. Until that file exists
   // it shows a waiting notice and no numbers. The v2.9 research scan sits in a compact panel below.
-  const RESEARCH_LIST = { top: 765, rows: 2, step: 110, rowH: 101, pagerY: 992, pagerW: 630, pagerFont: 35, emptyY: 835 };
+  // Two rows of two 1.5° lines each; the pager shares its line with the Results wall button.
+  const RESEARCH_LIST = {
+    top: 765,
+    rows: 2,
+    step: 122,
+    rowH: 116,
+    pagerY: 1010,
+    pagerW: 574,
+    pagerFont: SIDE,
+    pagerBtn: 150,
+    emptyY: 845,
+  };
   function drawLiveBook(c) {
     box(c, 42, 180, 916, 330, muted);
-    label(c, 'Live book', 76, 258, 52, C.ink, 840, 'left', true);
-    label(c, 'Live book: waiting on Portfolio feed', 76, 336, 42, APEX, 850);
+    label(c, 'Live book', 76, 250, 52, C.ink, 840, 'left', true);
+    label(c, 'Live book: waiting on Portfolio feed', 76, 318, SIDE, APEX, 850);
     linesOf(
       c,
-      'Holdings, leverage, cushion, each stop and target, and open Buy tickets will appear here from the encrypted Portfolio file, unlocked in the headset.',
+      'Holdings, leverage, cushion, stops, targets and Buy tickets come from the encrypted Portfolio file, unlocked here.',
       850,
-      32,
+      SIDE,
     )
       .slice(0, 3)
-      .forEach((line, i) => label(c, line, 76, 398 + 40 * i, 32, SUB, 850));
+      .forEach((line, i) => label(c, line, 76, 384 + 54 * i, SIDE, SUB, 850));
   }
   function drawApex(c, p) {
     label(c, 'Apex', 46, 143, 74, APEX, 230, 'left', true);
     drawLiveBook(c);
-    label(c, 'Apex v2.9 research (live)', 48, 598, 40, APEX, 520, 'left', true);
-    stampAt(c, 'paper', 950, 596, 370);
+    const title = 'Apex v2.9 research (live)';
+    label(c, title, 48, 598, SIDE, APEX, 904, 'left', true);
+    c.font = '600 ' + SIDE + 'px ' + font;
+    stampAt(c, 'paper', 950, 598, 878 - c.measureText(title).width, '', SIDE);
     tabs(
       p,
       'apex',
@@ -1083,23 +1107,25 @@ export function makeInvestViews({ state, act }) {
       622,
       904,
       APEX,
+      SIDE,
     );
     if (live.paper.state !== 'ok') return unavailable(c, p, 'paper', 'Apex v2.9 research', 810);
     const d = live.paper.data,
       tab = state.tab.apex,
       sel = state.sel,
       H = 748,
+      RH = RESEARCH_LIST.rowH,
       apexList = (rows, draw) => sideList(p, 'apex', rows, draw, RESEARCH_LIST);
     if (tab === 'risk') {
       const b = d.batch,
         segments = [...(b?.picks || []), ...(ok(b?.cashPct) ? [{ sym: 'Cash', weightPct: b.cashPct }] : [])];
-      label(c, 'Batch weights', 48, H, 43, C.ink);
+      label(c, 'Batch weights', 48, H, SIDE, C.ink);
       label(
         c,
-        'Tech ' + weight(d.techBatchPct) + '   /   40% limit',
+        'Tech ' + weight(d.techBatchPct) + ' / 40% limit',
         950,
         H,
-        35,
+        SIDE,
         d.techBatchPct > 40 ? C.blocked : SUB,
         557,
         'right',
@@ -1107,74 +1133,80 @@ export function makeInvestViews({ state, act }) {
       apexList(segments, (r, y) => {
         const active = sel?.kind === 'apex' && sel.id === r.sym,
           actionable = d.qualified.some((q) => q.sym === r.sym);
-        if (actionable) row(p, 'risk-' + r.sym, y, active, APEX, () => pick('apex', r.sym));
-        label(c, r.sym, 72, y + 66, 48, active ? APEX : C.ink, 214, 'left', true);
+        if (actionable) row(p, 'risk-' + r.sym, y, active, APEX, () => pick('apex', r.sym), RH);
+        label(c, r.sym, 72, y + 75, 48, active ? APEX : C.ink, 214, 'left', true);
         if (ok(r.weightPct) && r.weightPct > 0)
-          box(c, 302, y + 42, Math.max(2, 414 * Math.min(1, r.weightPct / 100)), 16, APEX, 1);
-        label(c, weight(r.weightPct), 926, y + 65, 43, C.ink, 200, 'right');
+          box(c, 302, y + 50, Math.max(2, 414 * Math.min(1, r.weightPct / 100)), 16, APEX, 1);
+        label(c, weight(r.weightPct), 926, y + 74, SIDE, C.ink, 200, 'right');
       });
     } else if (tab === 'radar') {
-      label(c, d.qualified.length + ' candidates', 48, H, 44, C.ink);
-      label(c, 'Score', 568, H, 34, SUB, 150, 'center');
-      label(c, 'Reward / risk', 922, H, 34, SUB, 254, 'right');
+      label(c, d.qualified.length + ' candidates', 48, H, SIDE, C.ink, 400);
+      label(c, 'Score', 590, H, SIDE, SUB, 150, 'right');
+      label(c, 'Reward / risk', 922, H, SIDE, SUB, 300, 'right');
       apexList(d.qualified, (r, y) => {
-        row(p, 'radar-' + r.sym, y, sel?.kind === 'apex' && sel.id === r.sym, APEX, () => pick('apex', r.sym));
-        label(c, r.sym, 72, y + 66, 45, C.ink, 186, 'left', true);
-        label(c, r.setupLabel || r.setup || '', 265, y + 63, 32, SUB, 237);
-        label(c, num(r.composite, 2), 568, y + 65, 41, APEX, 145, 'center');
-        label(c, ok(r.rr) ? num(r.rr, 2) + '×' : '—', 922, y + 65, 42, C.ink, 213, 'right');
+        row(p, 'radar-' + r.sym, y, sel?.kind === 'apex' && sel.id === r.sym, APEX, () => pick('apex', r.sym), RH);
+        label(c, r.sym, 72, y + 52, 45, C.ink, 330, 'left', true);
+        label(c, r.setupLabel || r.setup || '', 72, y + 100, SIDE, SUB, 430);
+        label(c, num(r.composite, 2), 590, y + 74, SIDE, APEX, 145, 'right');
+        label(c, ok(r.rr) ? num(r.rr, 2) + '×' : '—', 922, y + 74, SIDE, C.ink, 213, 'right');
       });
     } else {
       const graded = tab === 'perf';
       const list = d.positions
         .filter((r) => !graded || Number(r.mark?.horizon) === 5)
         .sort((a, b) => b.cohort.localeCompare(a.cohort));
-      label(c, graded ? 'Five sessions' : 'Ticker', 72, H, 34, SUB);
+      label(c, graded ? '5 sessions' : 'Ticker', 72, H, SIDE, SUB);
       if (graded) {
-        label(c, 'Return', 545, H, 34, SUB, 184, 'right');
-        label(c, 'SPY', 726, H, 34, SUB, 176, 'right');
-        label(c, 'Edge (pts)', 923, H, 34, SUB, 190, 'right');
+        label(c, 'Return', 500, H, SIDE, SUB, 184, 'right');
+        label(c, 'SPY', 665, H, SIDE, SUB, 150, 'right');
+        label(c, 'Edge (pts)', 923, H, SIDE, SUB, 245, 'right');
       } else {
-        label(c, 'Batch', 298, H, 34, SUB);
-        label(c, 'If held', 923, H, 34, SUB, 222, 'right');
+        label(c, 'Batch', 298, H, SIDE, SUB);
+        label(c, 'If held', 923, H, SIDE, SUB, 222, 'right');
       }
       apexList(list, (r, y) => {
         const id = (graded ? 'perf-' : 'pos-') + r.sym + '-' + r.cohort;
-        row(p, id, y, sel?.kind === 'pos' && sel.id === r.sym && sel.cohort === r.cohort, APEX, () =>
-          pick('pos', r.sym, r.cohort),
+        row(
+          p,
+          id,
+          y,
+          sel?.kind === 'pos' && sel.id === r.sym && sel.cohort === r.cohort,
+          APEX,
+          () => pick('pos', r.sym, r.cohort),
+          RH,
         );
-        label(c, r.sym, 72, y + (graded ? 48 : 66), 43, C.ink, 205, 'left', true);
-        label(c, date(r.cohort), graded ? 72 : 298, y + (graded ? 86 : 65), graded ? 30 : 38, SUB, 220);
+        label(c, r.sym, 72, y + 52, SIDE, C.ink, 215, 'left', true);
+        label(c, date(r.cohort), graded ? 72 : 298, y + (graded ? 100 : 52), SIDE, SUB, 260);
         if (graded) {
           const m = r.mark;
-          label(c, signed(m.ret), 545, y + 65, 37, tone(m.ret), 170, 'right');
-          label(c, signed(m.spyRet), 726, y + 65, 37, SUB, 176, 'right');
-          label(c, signed(m.alpha, ''), 923, y + 65, 40, tone(m.alpha), 181, 'right');
+          fitValue(c, signed(m.ret), 500, y + 74, SIDE, tone(m.ret), 200, 'right', false);
+          fitValue(c, signed(m.spyRet), 665, y + 74, SIDE, SUB, 155, 'right', false);
+          fitValue(c, signed(m.alpha, ''), 923, y + 74, SIDE, tone(m.alpha), 200, 'right', false);
         } else {
           const crossed =
             ok(r.stop) && r.bars?.some((b) => ok(b.low) && b.low <= r.stop && b.date >= short(r.entryDate));
-          if (crossed) label(c, 'Low ≤ stop', 507, y + 64, 32, C.blocked, 182);
+          if (crossed) label(c, 'Low ≤ stop', 72, y + 100, SIDE, C.blocked, 300);
           const ret = change(r.last, r.entry);
-          label(c, signed(ret), 923, y + 48, 43, tone(ret), 220, 'right');
+          label(c, signed(ret), 923, y + (ok(ret) ? 52 : 74), SIDE, tone(ret), 220, 'right');
           if (ok(ret))
             label(
               c,
               r.lastFrom === 'scan' ? 'Scan · ' + date(d.asOf) : 'Close · ' + date(r.lastFrom),
               923,
-              y + 85,
-              29,
+              y + 100,
+              SIDE,
               SUB,
-              228,
+              520,
               'right',
             );
         }
       });
     }
-    button(p, 'open-paper-results', 700, 992, 252, 80, 'Results wall', () => wall('paper'), APEX, true, 34);
+    button(p, 'open-paper-results', 652, 1010, 300, 80, 'Results wall', () => wall('paper'), APEX, true, SIDE);
   }
   function drawAgentic(c, p) {
     label(c, 'Agentic', 46, 143, 74, AGENTIC, 330, 'left', true);
-    stampAt(c, 'agentic', 950, 139, 540, 'Plan · ');
+    stampAt(c, 'agentic', 950, 139, 560, 'Plan · ', SIDE);
     tabs(
       p,
       'agentic',
@@ -1187,6 +1219,7 @@ export function makeInvestViews({ state, act }) {
       178,
       904,
       AGENTIC,
+      SIDE,
     );
     if (state.tab.agentic === 'private') {
       label(c, 'Private account', 48, 423, 66, C.ink, 904, 'left', true);
@@ -1198,21 +1231,21 @@ export function makeInvestViews({ state, act }) {
         887,
         { size: 46, color: SUB, lineH: 1.45 },
       );
-      button(p, 'account-performance', 48, 800, 904, 94, 'Portfolio performance ↗', performance, AGENTIC, true);
+      button(p, 'account-performance', 48, 800, 904, 94, 'Portfolio performance ↗', performance, AGENTIC, true, SIDE);
       return;
     }
     if (live.agentic.state !== 'ok') return unavailable(c, p, 'agentic', 'Agentic targets');
     const d = live.agentic.data,
       alloc = state.tab.agentic === 'alloc';
-    label(c, 'Target portfolio', 48, 335, 44, C.ink);
-    if (!alloc) label(c, 'Plan price', 650, 335, 40, SUB, 260, 'right');
-    label(c, alloc ? 'Planned weight' : 'Target', 923, 335, 40, SUB, 290, 'right');
+    label(c, 'Target portfolio', 48, 335, SIDE, C.ink);
+    if (!alloc) label(c, 'Plan price', 650, 335, SIDE, SUB, 260, 'right');
+    label(c, alloc ? 'Planned weight' : 'Target', 923, 335, SIDE, SUB, alloc ? 480 : 250, 'right');
     const max = Math.max(1, ...d.names.map((n) => n.weightPct || 0));
     sideList(p, 'agentic', d.names, (r, y) => {
       const on = state.sel?.kind === 'agentic' && state.sel.id === r.ticker;
       row(p, (alloc ? 'alloc-' : 'target-') + r.ticker, y, on, AGENTIC, () => pick('agentic', r.ticker), FULL_LIST.rowH);
       label(c, r.ticker, 72, y + (r.phaseOut ? 56 : 80), 52, on ? AGENTIC : C.ink, 220, 'left', true);
-      if (r.phaseOut) label(c, 'Phasing out', 72, y + 106, 34, SUB, 215);
+      if (r.phaseOut) label(c, 'Phasing out', 72, y + 107, SIDE, SUB, 300);
       if (alloc) {
         box(c, 305, y + 56, 400, 15, GRID, 7);
         if (r.weightPct > 0) box(c, 305, y + 56, Math.max(2, (400 * r.weightPct) / max), 15, AGENTIC, 1);
@@ -1233,9 +1266,9 @@ export function makeInvestViews({ state, act }) {
       () => wall('allocation'),
       AGENTIC,
       true,
-      37,
+      SIDE,
     );
-    label(c, 'Planned weights only', 460, 1063, 38, SUB, 485);
+    label(c, 'Planned weights only', 460, 1065, SIDE, SUB, 490);
   }
   function research(s) {
     const r = s.raw;
