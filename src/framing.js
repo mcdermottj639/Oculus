@@ -73,3 +73,11 @@ export function focusTransition(view, id, toggle = false) {
   }
   return { focus: id, paired: false, sideView: false, focusOrigin: origin };
 }
+
+// Keep a custom saved size reachable even between the quick stops.
+// The set and order stay fixed as a pointer moves between sizes.
+export function readingSizes(saved) {
+  const home = Math.round(saved * 100);
+  return [...new Set([80, 100, 110, 125, home])].sort((a, b) => a - b)
+    .map(percent => ({ percent, label: percent + '%' + (percent === home ? ' saved' : '') }));
+}

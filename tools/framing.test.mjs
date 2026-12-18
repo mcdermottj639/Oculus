@@ -104,3 +104,12 @@ test('Room overrides the saved pair and an old room cannot leak its focus origin
   const plain = { ...room, dock: 'invest', focus: 'hero' };
   assert.deepEqual(focusTransition(plain, 'hero', true), room);
 });
+
+test('temporary reading stops preserve each saved step and one labeled return', async () => {
+  const { readingSizes } = await import('../src/framing.js');
+  for (const home of [80, 85, 90, 95, 100, 105, 110, 115, 120, 125]) {
+    const choices = readingSizes(home / 100);
+    assert.deepEqual(choices.filter(c=>c.label.includes('saved')).map(c=>c.percent),[home]);
+    assert.deepEqual(choices.map(c=>c.percent),[...new Set([80,100,110,125,home])].sort((a,b)=>a-b));
+  }
+});

@@ -9,7 +9,7 @@ import { onScores, scorefeed, todayET } from './scorefeed.js';
 import { sports, todaysGames } from './slate.js';
 import { makeViews } from './views.js';
 import { buildRooms, SPOTS } from './rooms.js';
-import { FOCUS_DISTANCE, pairs, sidePairs, previewFrame, readingPose, focusTransition } from './framing.js';
+import { FOCUS_DISTANCE, pairs, sidePairs, previewFrame, readingPose, focusTransition, readingSizes } from './framing.js';
 const BUILD_BASE = '2.4.2';
 const buildId = () => BUILD_BASE;
 const prefix = location.pathname.includes('/lab/') || BUILD_BASE.endsWith('-lab') ? 'shq.lab.' : 'shq.';
@@ -291,6 +291,20 @@ const readingLayout = () => (state.sideView ? sidePairs[state.dock] : pairs[stat
 function sideName() {
   return state.dock === 'sports' && state.sportsArchive ? 'Archive' : sideNames[state.dock];
 }
+// Reading size lasts for this Focus trip only. Layout remains the only saved size control.
+let temporarySize = null;
+const readingScale = () => state.focus ? temporarySize ?? state.scale : state.scale;
+const extendedDock = () => state.tools || !!state.focus;
+function quickSizes() {
+  return readingSizes(state.scale).map(({ percent, label }) => [
+    'read-' + percent, label, () => {
+      if (!state.focus || state.tools || readingScale() === percent / 100) return;
+      temporarySize = percent / 100;
+      if (!state.mode) resetView();
+      applyZone({ snap: true });
+    }, Math.round(readingScale() * 100) === percent,
+  ]);
+}
 function drawDock(ctx, p) {
   function row(y, items) {
     // Keep the largest hit areas for longer names. The room row uses a
@@ -342,6 +356,7 @@ function drawDock(ctx, p) {
       'layout',
       state.tools ? 'Done' : 'Layout',
       () => {
+        temporarySize = null;
         state.tools = !state.tools;
         applyZone();
       },
@@ -350,7 +365,8 @@ function drawDock(ctx, p) {
     ['mode', state.mode === 'immersive-vr' ? 'Passthrough' : 'Virtual room', switchMode],
     ['exit', 'Exit', exitXR],
   ]);
-  if (state.tools)
+  if (state.focus && !state.tools) row(304, quickSizes());
+  else if (state.tools)
     row(304, [
       ['smaller', 'Focus −', () => setScale(state.scale - 0.1)],
       ['bigger', 'Focus +', () => setScale(state.scale + 0.1)],
@@ -378,7 +394,7 @@ const dock = new Panel({
   draw: (ctx, p) => {
     ctx.fillStyle = '#0c182af5';
     ctx.beginPath();
-    ctx.roundRect(0, 0, p.W, state.tools ? 404 : 308, 28);
+    ctx.roundRect(0, 0, p.W, extendedDock() ? 404 : 308, 28);
     ctx.fill();
     drawDock(ctx, p);
   },
@@ -439,7 +455,7 @@ function setGoal(p) {
     p.goal.q.setFromEuler(_e.set(0, yaw, 0, 'YXZ'));
     p.goal.s = width;
   } else if (state.focus === p.id) {
-    const { width, rise } = readingPose(p.id, p.H / p.W, state.scale, space() === 'mr');
+    const { width, rise } = readingPose(p.id, p.H / p.W, readingScale(), space() === 'mr');
     p.goal.p.set(0, EYE + rise, -FOCUS_DISTANCE);
     p.goal.q.identity();
     p.goal.s = width;
@@ -525,6 +541,7 @@ function paintQueued() {
 }
 let interactive = [dock.mesh];
 function applyZone({ snap = false } = {}) {
+  if (!state.focus) temporarySize = null;
   if (!state.paired) state.sideView = false;
   const staged = renderer.xr.isPresenting;
   for (const p of Object.values(panels)) {
@@ -762,7 +779,7 @@ function updatePointers() {
     const hits = raycaster.intersectObjects(interactive, false);
     // Match the foreground dock's draw order, including after a custom panel move.
     const h =
-      hits.find((hit) => hit.object === dock.mesh && (state.tools || hit.uv.y > 0.24)) ||
+      hits.find((hit) => hit.object === dock.mesh && (extendedDock() || hit.uv.y > 0.24)) ||
       hits.find((hit) => hit.object !== dock.mesh);
     if (h) {
       const panel = h.object.userData.panel,
@@ -858,7 +875,7 @@ function resetView() {
   yawPitch.yaw = 0;
   const active = panels[state.focus];
   yawPitch.pitch = active
-    ? Math.atan2(readingPose(active.id, active.H / active.W, state.scale).rise, FOCUS_DISTANCE)
+    ? Math.atan2(readingPose(active.id, active.H / active.W, readingScale()).rise, FOCUS_DISTANCE)
     : state.paired
       ? state.sideView
         ? 0.17
@@ -904,7 +921,7 @@ function resize() {
     h = canvasHost.clientHeight;
   if (!w || !h) return;
   camera.aspect = w / h;
-  const frame = previewFrame(state.dock, camera.aspect, state.paired, state.focus, state.scale);
+  const frame = previewFrame(state.dock, camera.aspect, state.paired, state.focus, readingScale());
   camera.position.fromArray(frame.position);
   camera.fov = frame.fov;
   camera.updateProjectionMatrix();
@@ -1324,14 +1341,17 @@ function updateFlat() {
   }
   const nav = $('paneldock');
   nav.replaceChildren();
-  function add(name, fn, on) {
+  function add(name, fn, on, size = false) {
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = name;
     b.onclick = fn;
     b.setAttribute('aria-pressed', String(on));
     if (on) b.className = 'primary';
-    if (on && state.focus) {
+    if (size) {
+      b.title = 'Temporary reading size. Back restores the saved size.';
+      b.setAttribute('aria-label', 'Reading size ' + name);
+    } else if (on && state.focus) {
       const target = state.focusOrigin?.side ? sideName() : state.focusOrigin ? 'Pair' : 'Room';
       b.title = 'Return to ' + target;
     }
@@ -1344,6 +1364,9 @@ function updateFlat() {
   for (const [id] of SCREENS[state.dock]) {
     add(labels[id], () => toggleFocus(panels[id]), state.focus === id);
     if (stacked && panels[id].mesh.visible) cards.push(panels[id].article);
+  }
+  if (active && !stacked && state.focus && !state.tools) {
+    for (const [, label, choose, selected] of quickSizes()) add(label, choose, selected, true);
   }
   if (reader.firstChild !== cards[0] || reader.childElementCount !== cards.length) {
     reader.replaceChildren(...cards);

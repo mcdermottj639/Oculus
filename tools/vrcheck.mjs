@@ -433,7 +433,7 @@ try {
       const eye = __shq.camera.getWorldPosition(new Vector3()),
         ray = new Raycaster();
       const meshes = [__shq.dock, ...Object.values(__shq.panels)].map((p) => p.mesh).filter((m) => m.visible);
-      const visible = (mesh, v) => mesh !== __shq.dock.mesh || __shq.state.tools || v < 0.76;
+      const visible = (mesh, v) => mesh !== __shq.dock.mesh || __shq.state.tools || !!__shq.state.focus || v < 0.76;
       const blocked = {},
         solids = [];
       __shq.rooms.root.traverseVisible((m) => {
