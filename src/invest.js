@@ -23,7 +23,10 @@ const muted = 'rgba(172,205,236,.08)';
 const font = '"Inter","Segoe UI",system-ui,sans-serif';
 // Wall body text: 47 px is 1.5° from the room centre (3.9 m of arc over 2200 px at 3.2 m).
 // Side screens (Apex, Agentic): 44 px is 1.5° at their 2.6 m seat (1.54 m over 1000 px).
+// DESK: the research desk is 0.91 m wide over 1300 px, 1.1 m from the seated eye and tilted about 25°
+// off the line of sight, so 47 px is 1.5° there.
 const WALL = 47,
+  DESK = 47,
   SIDE = 44,
   SPY_W = 196;
 
@@ -271,24 +274,26 @@ export function makeInvestViews({ state, act }) {
     label(c, title, cx, y - 86, 54, paper ? APEX : AGENTIC, p.W - 96, 'center', true);
     const reason =
       source.state === 'ok'
-        ? (state.sel ? 'Selection missing from this file' : 'No targets published') + '   ·   ' + srcDate(key)
+        ? (state.sel ? 'Selection missing' : 'No targets published') + '   ·   ' + srcDate(key)
         : source.state === 'loading'
           ? 'Loading…'
           : 'Source unavailable. Retry or choose a list.';
-    label(c, reason, cx, y - 13, 39, SUB, p.W - 96, 'center');
-    for (const [id, title, x] of [
-      ['apex', 'Apex paper', cx - 466],
-      ['agentic', 'Agentic targets', cx - 146],
+    label(c, reason, cx, y - 13, WALL, SUB, p.W - 96, 'center');
+    for (const [id, title, x, w] of [
+      ['apex', 'Apex paper', cx - 480, 290],
+      ['agentic', 'Agentic targets', cx - 170, 400],
     ]) {
-      button(p, 'choose-' + id, x, y + 46, 298, 86, title, () => {
+      const choose = () => {
         if (id === 'agentic' && state.tab.agentic === 'private') state.tab.agentic = 'alloc';
         if (id === 'apex')
           state.tab.apex =
             state.sel?.kind === 'apex' || !live.paper.data?.positions?.length ? 'radar' : 'positions';
         act.focusPanel(id);
-      });
+      };
+      button(p, 'choose-' + id, x, y + 46, w, 86, title, choose, C.ink, false, WALL);
     }
-    if (source.state !== 'loading') button(p, 'retry', cx + 174, y + 46, 292, 86, 'Refresh', loadLive);
+    if (source.state !== 'loading')
+      button(p, 'retry', cx + 250, y + 46, 230, 86, 'Refresh', loadLive, C.ink, false, WALL);
   }
   function missingDay(c, p, s) {
     const cx = p.W / 2,
@@ -296,10 +301,10 @@ export function makeInvestViews({ state, act }) {
     label(c, s.owner + '   /   ' + s.sym, cx, y - 90, 48, s.color, p.W - 96, 'center', true);
     label(
       c,
-      'The selected close for ' + date(state.day) + ' is no longer in this view.',
+      'The ' + date(state.day) + ' close is no longer in this view.',
       cx,
       y - 16,
-      38,
+      WALL,
       SUB,
       p.W - 96,
       'center',
@@ -307,9 +312,9 @@ export function makeInvestViews({ state, act }) {
     button(
       p,
       'reset-date',
-      cx - 225,
+      cx - 260,
       y + 40,
-      450,
+      520,
       86,
       s.rows.length ? 'Show latest close' : 'Show available data',
       () => {
@@ -317,6 +322,9 @@ export function makeInvestViews({ state, act }) {
         state.read = null;
         refresh();
       },
+      C.ink,
+      false,
+      WALL,
     );
   }
   function controls(p, s) {
@@ -882,11 +890,11 @@ export function makeInvestViews({ state, act }) {
       'left',
       true,
     );
-    stampAt(c, key, 1249, 118, 480);
-    button(p, 'back-wall', 46, 440, 333, 84, '‹ Wall', () => act.showPanel('hero', true));
-    button(p, 'back-stock', 397, 440, 340, 84, stockTitle(), () => wall(null));
-    button(p, 'account-performance', 755, 440, 498, 84, 'Account results ↗', performance);
-    if (live[key].state !== 'ok') return label(c, 'Waiting for published records', 48, 261, 42, SUB);
+    stampAt(c, key, 1186, 118, 420, '', DESK);
+    button(p, 'back-wall', 46, 440, 300, 84, '‹ Wall', () => act.showPanel('hero', true), C.ink, false, DESK);
+    button(p, 'back-stock', 358, 440, 372, 84, stockTitle(), () => wall(null), C.ink, false, DESK);
+    button(p, 'account-performance', 742, 440, 512, 84, 'Account results ↗', performance, C.ink, false, DESK);
+    if (live[key].state !== 'ok') return label(c, 'Waiting for published records', 48, 261, DESK, SUB);
     if (plan) {
       const a = allocation(live.agentic.data.names),
         s = a.sectors.find((g) => g.sector === sector);
@@ -897,25 +905,28 @@ export function makeInvestViews({ state, act }) {
           ? s.sector + '   /   largest targets'
           : 'Largest three targets   ·   ' + (a.rows.length ? weight(a.top) : '—'),
         48,
-        190,
-        38,
+        186,
+        DESK,
         C.ink,
         1195,
       );
       rows.slice(0, 3).forEach((r, i) => {
         const x = 47 + i * 406,
           id = 'largest-' + r.ticker;
-        box(c, x, 222, 393, 138, p.isHovered(id) ? '#294357' : muted);
-        label(c, r.ticker + '  ›', x + 21, 272, 39, C.ink, 344, 'left', true);
-        label(c, weight(r.weightPct), x + 21, 336, 56, AGENTIC, 344, 'left', true);
-        p.region(id, x, 222, 393, 138, () => pick('agentic', r.ticker));
+        box(c, x, 206, 393, 134, p.isHovered(id) ? '#294357' : muted);
+        label(c, r.ticker + '  ›', x + 21, 258, DESK, C.ink, 344, 'left', true);
+        label(c, weight(r.weightPct), x + 21, 322, 56, AGENTIC, 344, 'left', true);
+        p.region(id, x, 206, 393, 134, () => pick('agentic', r.ticker));
       });
-      label(c, 'Planned weights only. Confirm the account in Portfolio.', 48, 411, 33, SUB, 1200);
+      label(c, 'Planned weights only. Confirm in Portfolio.', 48, 398, DESK, SUB, 1200);
     } else {
-      label(c, 'How to read the comparison', 47, 201, 43, C.ink, 1179);
-      label(c, 'Each pick uses its published five-session SPY comparison.', 47, 272, 37, SUB, 1195);
-      label(c, 'Edge is the difference in percentage points before rounding.', 47, 329, 37, SUB, 1195);
-      label(c, 'For account performance, open Portfolio and confirm the account.', 47, 398, 33, SUB, 1195);
+      // One wrapped paragraph at the desk's body size: up to five lines fit above the buttons.
+      const how =
+        'Each pick uses its published five-session SPY comparison. Edge is the difference in ' +
+        'percentage points before rounding. For account performance, open Portfolio.';
+      linesOf(c, how, 1195, DESK)
+        .slice(0, 5)
+        .forEach((row, i) => label(c, row, 47, 190 + i * 58, DESK));
     }
   }
   function drawHero(c, p) {
@@ -1329,7 +1340,7 @@ export function makeInvestViews({ state, act }) {
       fromEntry = state.read?.startsWith('distance-'),
       tag = levels(s).find((t) => (fromEntry ? 'distance-' : 'tag-') + t[0] === state.read);
     if (tag) {
-      label(c, tag[1] + '   ' + tag[3], 48, 314, 54, tag[4], 1180, 'left', true);
+      label(c, tag[1] + '   ' + tag[3], 48, 306, 54, tag[4], 1180, 'left', true);
       const basis = entryBasis(s);
       const offset = change(tag[2], s.price);
       const desc =
@@ -1344,9 +1355,10 @@ export function makeInvestViews({ state, act }) {
               (s.point ? 'Close' : s.planLabel) +
               ' ' +
               date(s.point?.date || s.planDay);
-      label(c, desc, 48, 390, 42, C.ink, 1190);
-      label(c, 'Plan dated ' + date(s.kind === 'pos' ? s.raw.cohort : s.asOf), 48, 468, 38, SUB);
-      if (b) button(p, 'inspect-dates', 895, 411, 352, 83, 'Daily prices', () => inspect('bar:' + b.date));
+      fitValue(c, desc, 48, 378, DESK, C.ink, 1204, 'left', false);
+      label(c, 'Plan dated ' + date(s.kind === 'pos' ? s.raw.cohort : s.asOf), 48, 474, DESK, SUB, 820);
+      if (b)
+        button(p, 'inspect-dates', 895, 420, 357, 83, 'Daily prices', () => inspect('bar:' + b.date), C.ink, false, DESK);
       return;
     }
     if (s.mode === 'returns') {
@@ -1363,25 +1375,23 @@ export function makeInvestViews({ state, act }) {
             ]
           : []),
       ]);
-      label(c, n + ' months through ' + date(r.asOf), 48, 487, 40, SUB, 800);
+      label(c, n + ' months through ' + date(r.asOf), 48, 484, DESK, SUB, 830);
       const other = n === 3 ? 6 : 3;
       if (ok(r['m' + other]))
-        button(p, 'inspect-period', 900, 425, 344, 82, other + ' months', () => inspect('return-' + other));
+        button(p, 'inspect-period', 900, 428, 352, 82, other + ' months', () => inspect('return-' + other), C.ink, false, DESK);
       return;
     }
     if (!b) {
-      label(c, s.planLabel + '   ·   ' + date(s.planDay), 48, 322, 44, SUB);
-      label(c, money(s.plan), 48, 412, 77, C.ink);
+      label(c, s.planLabel + '   ·   ' + date(s.planDay), 48, 298, DESK, SUB);
+      label(c, money(s.plan), 48, 394, 77, C.ink);
       label(
         c,
-        s.bars.length
-          ? 'Select Closes on the wall to inspect a date.'
-          : 'Daily price history is unavailable for this name.',
+        s.bars.length ? 'Select Closes on the wall to inspect a date.' : 'No daily price history for this name.',
         48,
-        488,
-        38,
+        484,
+        DESK,
         SUB,
-        1180,
+        1204,
       );
       return;
     }
@@ -1399,28 +1409,44 @@ export function makeInvestViews({ state, act }) {
         ];
     values(c, fields);
     const move = (delta) => () => inspect('bar:' + s.rows[i + delta].date);
-    if (i > 0) button(p, 'day-prev', 48, 428, 190, 82, 'Previous', move(-1));
-    if (i + 1 < s.rows.length) button(p, 'day-next', 1058, 428, 190, 82, 'Next', move(1));
-    label(
+    // "Earlier" and "Later" step through closes; "Back" would read as leaving the desk.
+    if (i > 0) button(p, 'day-prev', 48, 428, 200, 82, 'Earlier', move(-1), C.ink, false, DESK);
+    if (i + 1 < s.rows.length) button(p, 'day-next', 1052, 428, 200, 82, 'Later', move(1), C.ink, false, DESK);
+    fitValue(
       c,
       date(b.date) +
         (b.source ? '   ·   ' + b.source : '') +
         (s.compare ? '   ·   Since ' + date(s.rows[0].date) : ''),
-      649,
-      480,
-      38,
+      650,
+      485,
+      DESK,
       SUB,
-      793,
+      772,
       'center',
+      false,
     );
   }
   function values(c, items) {
-    const w = 1204 / items.length;
+    // Equal columns when every label and value fits one; otherwise each column takes what it needs
+    // and the spare width is shared, so a long label keeps the desk's body size.
+    const gap = 44,
+      n = items.length,
+      even = (1204 - gap * (n - 1)) / n;
+    c.font = '500 ' + DESK + 'px ' + font;
+    const names = items.map(([k]) => c.measureText(k).width);
+    c.font = '600 55px ' + font;
+    const need = items.map(([, v], i) => Math.max(names[i], c.measureText(v).width));
+    const room = 1204 - gap * (n - 1),
+      total = need.reduce((a, b) => a + b, 0),
+      spare = Math.max(0, (room - total) / n),
+      squeeze = Math.min(1, room / total);
+    let x = 48;
     items.forEach(([k, v], i) => {
-      const x = 48 + i * w;
-      if (i) line(c, x - 20, 268, x - 20, 386);
-      label(c, k, x, 296, 34, SUB, w - 32);
-      label(c, v, x, 375, 55, C.ink, w - 28, 'left', true);
+      const w = Math.max(...need) <= even ? even : need[i] * squeeze + spare;
+      if (i) line(c, x - gap / 2, 258, x - gap / 2, 380);
+      fitValue(c, k, x, 290, DESK, SUB, w, 'left', false);
+      fitValue(c, v, x, 366, 55, C.ink, w);
+      x += w + gap;
     });
   }
   function drawDesk(c, p) {
@@ -1428,9 +1454,14 @@ export function makeInvestViews({ state, act }) {
     const s = current();
     if (!s) return missing(c, p);
     if (s.missingDay) return missingDay(c, p, s);
-    label(c, s.sym, 47, 109, 59, C.ink, 300, 'left', true);
-    label(c, s.owner, 364, 111, 34, s.color, 502, 'left', true);
-    stampAt(c, s.src, 1206, 108, 330);
+    label(c, s.sym, 47, 109, 59, C.ink, 340, 'left', true);
+    // The owner starts after the ticker and stops before the source time, both measured.
+    c.font = '600 59px ' + font;
+    const ox = 47 + Math.min(340, c.measureText(s.sym).width) + 30;
+    c.font = '500 ' + DESK + 'px ' + font;
+    const stampW = live[s.src]?.state === 'ok' ? Math.min(420, c.measureText(srcDate(s.src)).width) : 0;
+    fitValue(c, s.owner, ox, 109, DESK, s.color, 1186 - stampW - 30 - ox);
+    stampAt(c, s.src, 1186, 109, 420, '', DESK);
     tabs(
       p,
       'desk',
@@ -1441,15 +1472,17 @@ export function makeInvestViews({ state, act }) {
       ],
       48,
       145,
-      737,
+      690,
       s.color,
+      DESK,
     );
-    button(p, 'back-wall', 797, 145, 160, 82, '‹ Wall', () => act.focusPanel('hero'));
-    button(p, 'open-portfolio', 969, 145, 279, 82, 'Portfolio ↗︎', () => act.openApp('portfolio'));
+    button(p, 'back-wall', 750, 145, 176, 82, '‹ Wall', () => act.focusPanel('hero'), C.ink, false, DESK);
+    button(p, 'open-portfolio', 938, 145, 314, 82, 'Portfolio ↗︎', () => act.openApp('portfolio'), C.ink, false, DESK);
     if (state.tab.desk === 'research') {
-      const rows = linesOf(c, research(s), 1190, 36);
-      const start = pager(p, 'notes', rows.length, 4, 451, 48, 1204);
-      rows.slice(start, start + 4).forEach((s, i) => label(c, s, 49, 286 + i * 46, 36));
+      // Three lines a page at the desk's body size, with room between lines to read them.
+      const rows = linesOf(c, research(s), 1200, DESK);
+      const start = pager(p, 'notes', rows.length, 3, 451, 48, 1204, DESK, 160);
+      rows.slice(start, start + 3).forEach((s, i) => label(c, s, 49, 290 + i * 60, DESK));
     } else if (state.tab.desk === 'inspect') drawInspect(c, p, s);
     else {
       const r = s.raw,
@@ -1470,12 +1503,19 @@ export function makeInvestViews({ state, act }) {
                 ['Reward / risk', rr],
               ]
             : [
-                ['Scan score', num(r.composite)],
+                ['Score', num(r.composite)],
                 ['Momentum', num(r.momentum)],
                 ['Fundamentals', num(r.fundamental)],
                 ['Reward / risk', rr],
               ];
       values(c, fields);
+      // A long setup label drops the leading "Paper candidate" (the header already says Apex paper · Radar),
+      // then the entry type, before any text is trimmed.
+      const parts = ['Paper candidate', r.setupLabel, r.entryType && r.entryType + ' entry'].filter(Boolean);
+      c.font = '500 ' + DESK + 'px ' + font;
+      const wide = () => parts.length > 1 && c.measureText(parts.join('   ·   ')).width > 1204;
+      if (wide()) parts.shift();
+      if (wide()) parts.pop();
       const desc = s.touch
         ? 'Stop crossed ' + date(s.touch.date) + '   ·   Exit unconfirmed'
         : s.kind === 'agentic'
@@ -1483,12 +1523,10 @@ export function makeInvestViews({ state, act }) {
             ? 'Phasing out'
             : 'Target weights only'
           : s.kind === 'apex'
-            ? ['Paper candidate', r.setupLabel, r.entryType && r.entryType + ' entry']
-                .filter(Boolean)
-                .join('   ·   ')
+            ? parts.join('   ·   ')
             : 'Tracked paper pick   ·   Exit unconfirmed';
-      label(c, desc || 'Paper candidate', 48, 455, 38, s.touch ? C.blocked : s.color, 1204);
-      label(c, 'Reward / risk uses ' + basis + ' at ' + money(s.entry), 48, 510, 35, SUB, 1204);
+      label(c, desc, 48, 442, DESK, s.touch ? C.blocked : s.color, 1204);
+      label(c, 'Reward / risk uses ' + basis + ' at ' + money(s.entry), 48, 504, DESK, SUB, 1204);
     }
   }
   function tickerText() {
