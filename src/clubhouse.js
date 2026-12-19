@@ -1,10 +1,10 @@
 // League tools stay read-only. Public tables are loaded at runtime. Device
 // summaries require a fresh user action and never leave this page.
-import { C, text, roundRect } from './panel.js?v=e4bf32d';
-import { live, isStale, stamp } from './live.js?v=e4bf32d';
-import { scorefeed, todayET } from './scorefeed.js?v=e4bf32d';
-import { gameTime } from './slate.js?v=e4bf32d';
-import { archive, standings, savedLeague, fantasyWeek, savedPicks } from './clubdata.js?v=e4bf32d';
+import { C, text, roundRect } from './panel.js?v=f4e0949';
+import { live, isStale, stamp } from './live.js?v=f4e0949';
+import { scorefeed, todayET } from './scorefeed.js?v=f4e0949';
+import { gameTime } from './slate.js?v=f4e0949';
+import { archive, standings, savedLeague, fantasyWeek, savedPicks } from './clubdata.js?v=f4e0949';
 
 const historyURL = 'https://mcdermottj639.github.io/League-History/';
 const hub = 'https://mcdermottj639.github.io/Sports-Hub/#/';
