@@ -1,9 +1,9 @@
 // The wall and research desk always follow the same explicit selection.
 // Plan values, scan prices and recorded closes have separate labels and dates.
-import { C, text, wrap, roundRect } from './panel.js?v=f4e0949';
-import { live, stamp, isStale, loadLive, historyFor } from './live.js?v=f4e0949';
+import { C, text, wrap, roundRect } from './panel.js?v=73ff417';
+import { live, stamp, isStale, loadLive, historyFor } from './live.js?v=73ff417';
 
-import { allocation, paperGrades } from './investsummary.js?v=f4e0949';
+import { allocation, paperGrades } from './investsummary.js?v=73ff417';
 export const APEX = '#ffbf72',
   AGENTIC = '#60ddd5';
 const SUB = '#b4c6d7',
@@ -28,7 +28,8 @@ const font = '"Inter","Segoe UI",system-ui,sans-serif';
 const WALL = 47,
   DESK = 47,
   SIDE = 44,
-  SPY_W = 196;
+  SPY_W = 196,
+  ZONE_MAX = 100;
 
 function label(ctx, s, x, y, size, color = C.ink, max, align = 'left', bold = false) {
   text(ctx, String(s), x, y, { size, weight: bold ? 600 : 500, color, max, align, display: size >= 60 });
@@ -414,7 +415,14 @@ export function makeInvestViews({ state, act }) {
   // Anchor labels to their actual price but separate hit boxes vertically.
   // Both lines are wall body size, so four tags need more height than the
   // chart has: the column runs from under the top row to the Research desk button.
-  function tags(p, s, tags, yAt, right, top, bottom = 640) {
+  // An entry zone ("$123.45–$130.12") is wider than a single price. The chart gives up
+  // to ZONE_MAX px so the range stays at wall body size; `wide` is that extra tag width.
+  function tagExtra(c, marks) {
+    c.font = '600 ' + WALL + 'px ' + font;
+    const need = Math.max(0, ...marks.filter((t) => ok(t[2])).map((t) => c.measureText(t[3]).width));
+    return Math.max(0, Math.min(ZONE_MAX, Math.ceil(need) - 324));
+  }
+  function tags(p, s, tags, yAt, right, top, bottom = 640, wide = 0) {
     const c = p.ctx,
       gap = 116;
     tags = tags.filter((t) => ok(t[2])).sort((a, b) => b[2] - a[2]);
@@ -425,10 +433,10 @@ export function makeInvestViews({ state, act }) {
       const y = ys[i],
         id = 'tag-' + key;
       line(c, right, yAt(v), right + 32, y, color, 2);
-      box(c, right + 32, y - 56, 350, 112, p.isHovered(id) || state.read === id ? '#30475f' : muted, 12);
-      fitValue(c, title, right + 46, y - 9, WALL, color, 324, 'left', false);
-      fitValue(c, amount, right + 46, y + 42, WALL, C.ink, 324);
-      p.region(id, right + 20, y - 58, 370, 116, () => inspectFromWall(id));
+      box(c, right + 32, y - 56, 350 + wide, 112, p.isHovered(id) || state.read === id ? '#30475f' : muted, 12);
+      fitValue(c, title, right + 46, y - 9, WALL, color, 324 + wide, 'left', false);
+      fitValue(c, amount, right + 46, y + 42, WALL, C.ink, 324 + wide);
+      p.region(id, right + 20, y - 58, 370 + wide, 116, () => inspectFromWall(id));
     });
   }
   // The published periods are independent snapshots. Use the same scale and
@@ -439,6 +447,9 @@ export function makeInvestViews({ state, act }) {
       periods = [3, 6].filter((n) => ok(r['m' + n]));
     const bench = periods.some((n) => ok(r['spy' + n])),
       accent = s.color;
+    const marks = levels(s),
+      wide = tagExtra(c, marks),
+      span = 745 - wide;
     const all = periods.flatMap((n) => [r['m' + n], r['spy' + n]]).filter(ok);
     const low = Math.min(0, ...all),
       high = Math.max(0, ...all),
@@ -447,7 +458,7 @@ export function makeInvestViews({ state, act }) {
     const step = [1, 2, 5, 10].map((x) => x * scale).find((x) => x >= spread / 4);
     const min = Math.floor(low / step) * step,
       max = Math.ceil(high / step) * step || (min < 0 ? 0 : step);
-    const x = (v) => 792 + (745 * (v - min)) / (max - min),
+    const x = (v) => 792 + (span * (v - min)) / (max - min),
       zero = x(0);
     fitValue(c, 'Through ' + date(r.asOf), 1000 + (s.bars.length > 1 ? 174 : 0), 134, WALL, SUB, 470, 'left', false);
     dot(c, 627, 205, accent, 13);
@@ -461,12 +472,12 @@ export function makeInvestViews({ state, act }) {
         xx = x(v),
         base = Math.abs(v) < step / 100;
       line(c, xx, 260, xx, 586, base ? SUB : GRID, base ? 4 : 2);
-      fitValue(c, (base ? '0' : String(+v.toPrecision(4))) + '%', xx, 636, WALL, SUB, (745 * step) / (max - min) - 18, 'center', false);
+      fitValue(c, (base ? '0' : String(+v.toPrecision(4))) + '%', xx, 636, WALL, SUB, (span * step) / (max - min) - 18, 'center', false);
     }
     periods.forEach((n, i) => {
       const y = periods.length === 1 ? 424 : 336 + i * 175,
         id = 'return-' + n;
-      if (p.isHovered(id) || state.read === id) box(c, 603, y - 80, 1156, 160, muted);
+      if (p.isHovered(id) || state.read === id) box(c, 603, y - 80, 1156 - wide, 160, muted);
       label(c, n + ' mo', 625, y + 17, 48, C.ink, 148, 'left', true);
       const pair = [[r['m' + n], accent], ...(bench ? [[r['spy' + n], SPY]] : [])];
       pair.forEach(([v, color], j) => {
@@ -480,22 +491,22 @@ export function makeInvestViews({ state, act }) {
           fill.addColorStop(1, color);
           box(c, start, yy - 23, width, 46, fill, Math.min(5, width / 2));
         }
-        label(c, signed(v), 1748, yy + 16, WALL, color, 192, 'right', true);
+        label(c, signed(v), 1748 - wide, yy + 16, WALL, color, 192, 'right', true);
       });
-      p.region(id, 603, y - 80, 1156, 160, () => inspectFromWall(id));
+      p.region(id, 603, y - 80, 1156 - wide, 160, () => inspectFromWall(id));
     });
     // Plan tags have their own price axis, separate from percentage returns.
-    const marks = levels(s),
-      vals = marks.map((t) => t[2]);
-    label(c, 'Plan levels', 1804, 222, WALL, C.ink, 340, 'left', true);
+    const vals = marks.map((t) => t[2]),
+      axis = 1788 - wide;
+    label(c, 'Plan levels', axis + 16, 222, WALL, C.ink, 340, 'left', true);
     if (vals.length) {
       const lo = Math.min(...vals),
         hi = Math.max(...vals);
       const y = (v) => (hi === lo ? 424 : 564 - (264 * (v - lo)) / (hi - lo));
-      line(c, 1788, 300, 1788, 564, GRID, 4);
-      for (const t of marks) dot(c, 1788, y(t[2]), t[4], 9);
-      tags(p, s, marks, y, 1788, 246);
-    } else label(c, 'Unavailable', 1804, 333, WALL, SUB);
+      line(c, axis, 300, axis, 564, GRID, 4);
+      for (const t of marks) dot(c, axis, y(t[2]), t[4], 9);
+      tags(p, s, marks, y, axis, 246, 640, wide);
+    } else label(c, 'Unavailable', axis + 16, 333, WALL, SUB);
     const n = periods.find((n) => 'return-' + n === state.read);
     const info =
       n && ok(r['spy' + n])
@@ -509,7 +520,6 @@ export function makeInvestViews({ state, act }) {
       first = rows[0],
       last = rows.at(-1);
     const L = 610,
-      R = 1770,
       T = 180,
       B = 588;
     const points = rows.length > 1;
@@ -521,6 +531,8 @@ export function makeInvestViews({ state, act }) {
           ['spy', 'SPY', idx(s.point), signed(idx(s.point)), SPY],
         ]
       : [...levels(s), ['last', s.point ? 'Close' : s.planLabel, s.price, money(s.price), C.ink]];
+    const wide = tagExtra(c, marks),
+      R = 1770 - wide;
     const lows = rows.filter((b) => s.touch && s.touch.date === b.date && !s.compare);
     const vals = [
       ...marks.map((t) => t[2]),
@@ -551,7 +563,7 @@ export function makeInvestViews({ state, act }) {
         WALL,
         SUB,
       );
-      const axis = R - 118;
+      const axis = Math.max(R - 118, L + 966);
       line(c, axis, T + 32, axis, B - 26, GRID, 6);
       if (ok(s.entry)) {
         if (ok(s.stop)) line(c, axis, Y(s.stop), axis, Y(s.entry), C.blocked, 19);
@@ -599,7 +611,7 @@ export function makeInvestViews({ state, act }) {
         label(c, 'Reward / risk', L, 590, WALL, C.ink);
         label(c, ok(rr) ? num(rr, 2) + '×' : '—', L + 360, 594, 62, C.ink, 391, 'left', true);
       }
-      tags(p, s, marks, Y, R, T - 8);
+      tags(p, s, marks, Y, R, T - 8, 640, wide);
       label(c, 'Select a level for details.', L, 700, WALL, SUB);
       return;
     }
@@ -649,7 +661,7 @@ export function makeInvestViews({ state, act }) {
       dot(c, x, y, col, 10);
     }
     for (const low of lows) dot(c, X(rows.indexOf(low)), Y(low.low), C.blocked, 12);
-    tags(p, s, marks, Y, R, T - 8);
+    tags(p, s, marks, Y, R, T - 8, 640, wide);
     // The desk also offers previous/next for sessions too close to pick by ray.
     rows.forEach((b, i) => {
       const start = i ? (X(i - 1) + X(i)) / 2 : L,
@@ -670,12 +682,14 @@ export function makeInvestViews({ state, act }) {
       'center',
       false,
     );
-    const info = s.touch
-      ? 'Low crossed stop ' + date(s.touch.date) + ' · ' + money(s.touch.low) + ' · exit unconfirmed'
-      : s.compare
-        ? 'Same dates for both · turn SPY off for plan levels'
+    // With SPY on, the stop line and the low that crossed it are not drawn, so say how to see them.
+    const crossed = s.touch && !s.compare;
+    const info = s.compare
+      ? 'Same dates for both · turn SPY off for plan levels'
+      : s.touch
+        ? 'Low crossed stop ' + date(s.touch.date) + ' · ' + money(s.touch.low) + ' · exit unconfirmed'
         : s.planLabel + '   ' + money(s.plan) + '   ·   ' + date(s.planDay);
-    fitValue(c, info, L, 710, WALL, s.touch ? C.blocked : SUB, 1150, 'left', false);
+    fitValue(c, info, L, 710, WALL, crossed ? C.blocked : SUB, 1180, 'left', false);
   }
   // Keep portfolio navigation separate from the pinned stock and its inspection state.
   const mapColors = [
@@ -1348,13 +1362,15 @@ export function makeInvestViews({ state, act }) {
           ? basis[0].toUpperCase() + basis.slice(1) + '   ' + money(s.entry)
           : fromEntry
             ? signed(change(tag[2], s.entry)) + ' from ' + basis + ' at ' + money(s.entry)
-            : signed(offset) +
-              ' from ' +
-              money(s.price) +
-              '   ·   ' +
-              (s.point ? 'Close' : s.planLabel) +
-              ' ' +
-              date(s.point?.date || s.planDay);
+            : !ok(offset)
+              ? 'No ' + (s.point ? 'close' : s.planLabel.toLowerCase()) + ' on record to measure from'
+              : signed(offset) +
+                ' from ' +
+                money(s.price) +
+                '   ·   ' +
+                (s.point ? 'Close' : s.planLabel) +
+                ' ' +
+                date(s.point?.date || s.planDay);
       fitValue(c, desc, 48, 378, DESK, C.ink, 1204, 'left', false);
       label(c, 'Plan dated ' + date(s.kind === 'pos' ? s.raw.cohort : s.asOf), 48, 474, DESK, SUB, 820);
       if (b)

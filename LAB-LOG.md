@@ -4,6 +4,31 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
+## 2026-12-20 · 2.4.4 · Entry-zone tag at full size on the market wall (Claude, morning scheduled run)
+Started 3:34 AM ET at f4e0949 (2.4.3 on main, unchanged since the Dec 19 run). **Outstanding review:** 2.4.2, 2.4.3 and this build have no afternoon verification (the afternoon task is paused). Draft PR #2 (`codex/quest-focus-return`, last updated Dec 18) is still open on `src/main.js`, `src/framing.js` and `tools/vrcheck.mjs`, so this run stayed out of those files except the one-line `BUILD_BASE` bump. Branch `claude/brave-einstein-ir44wp` is a leftover from 1.5.0, not an active claim. The blink work (2.3.4–2.3.8) is live and still waiting for Jack's headset report; no new evidence, nothing changed there. This run took the step the Dec 19 handoff named, plus two small connected items from the backlog.
+- Baseline (measured on f4e0949 with today's Agentic plan): all ten names with an entry zone drew the range under size, 33–40 px (1.05–1.28°) against the 47 px rule, because the tag is 350 px wide and a range needs 400–460.
+- Change (`src/invest.js`; `BUILD_BASE` 2.4.4):
+  - Wall, Plan and Returns views: when a level tag's amount is wider than the tag, the chart gives up to 100 px (`ZONE_MAX`) and the tag column grows by the same amount. Names without a zone, and the SPY comparison, keep the old layout exactly.
+  - Wall footer: with SPY comparison on, the footer shows "turn SPY off for plan levels" instead of the red stop note (the stop line is not drawn in that view). With SPY off the stop note is unchanged, and now fits at 47 px (was 46).
+  - Research desk, Inspect: a level with no price to measure from reads "No plan price on record to measure from" (was "— from —").
+- Measure (emulated, desktop only; headless Chromium, Inter loaded, published feeds fetched live: Agentic plan Dec 9 flagged stale in red, Apex research Dec 18 7:57 AM ET). A script outside the repo set 62 wall and desk states and read every text call, before on f4e0949 and after on the same inputs:
+
+| Check | Before | After |
+|---|---|---|
+| Entry-zone ranges at 47 px (10 names, Plan view) | 0 of 10 (33–40 px) | 9 of 10; LLY, a four-digit range, 43 px (1.37°) |
+| Returns view, zone range (returns values synthetic, set in the test page only) | 37 px | 47 px |
+| Stop note with SPY off (HNGE) | 46 px | 47 px |
+| Footer with SPY on and a crossed stop (HNGE) | red stop note | comparison hint |
+| Desk Inspect, stop tag, no plan price | "— from —" | "No plan price on record to measure from" |
+| Text or hit areas off the canvas / overlapping hit areas / page errors | 0 / 0 / 0 | 0 / 0 / 0 |
+
+  `__shq.pending()` 0 after. Paper positions and radar names (no zone) draw the same sizes as before.
+- Tests: `node --check` on src/*.js passes; repo tests 79/79 (Node 22). `CHROMIUM_PATH=/opt/pw-browsers/chromium node tools/vrcheck.mjs` (iwer 2.9.2, published feeds live, no replay files) ran before on a clean checkout of f4e0949 and after on this build: both 12/12 PASS with the same stage list, including "vr invest focus and controls" and "ar invest focus and controls". Render counts identical in every stage (vr invest 108 calls / 89,430 triangles / 37 textures / 73 MiB; ar invest 14 / 20); upload peak 1 in both invest stages, entry peak 2, as before. Both exit 1 only for the usual ESPN CORS lines in this cloud container. INCOMPLETE: vrcheck does not press a level tag, the SPY switch or a desk control in a session, so those rest on the script's region check; no `--data` replay (the feed path did not change; values were read from the live files); the script has no `--scope` or `--full` flag, the run above is the whole script.
+- Score (screen readability, Investments): wall stays 8/10; the last under-size text on the wall with today's data is one four-digit range and the stale plan time (44 px). Other categories unchanged; best build entry unchanged. Desktop evidence only. Headset sharpness, comfort and frame rate: **not verified**.
+- Screenshots viewed: 4 before/after pairs or crops (Plan view, Returns view, footer, desk line), reduced to 1100 px. Kept.
+
+**Handoff to the afternoon agent (next owner; outstanding review of 2.4.2, 2.4.3 and 2.4.4):** verify build 2.4.4 on main (`src/invest.js` only, plus the `BUILD_BASE` line). On the market wall with trigger and pinch: (1) pick an Agentic name; the Entry zone tag shows the whole range at the same size as Target and Stop, nothing touches the "+%" values beside it, and each of the three tags opens the desk; (2) pick a paper position with a crossed stop (HNGE today), turn SPY on and off and read the footer both ways; (3) on the desk, Inspect after pressing Stop on an Agentic name reads "No plan price on record to measure from". Run `CHROMIUM_PATH=/opt/pw-browsers/chromium node tools/vrcheck.mjs` and expect 12 PASS. Still owed: the Dec 18 Apex and Agentic checks and the Dec 19 desk checks. PR #2 is open on `src/main.js` and `tools/vrcheck.mjs`; leave those to its owner. Next for the morning: every Agentic name shows "—" for its plan price today (check whether the Dec 9 file dropped the field or the reader misses it), then the wall's stale plan time (44 px).
+
 ## 2026-12-19 · 2.4.3 · Research desk at 1.5° body text (Claude, morning scheduled run)
 Started 3:34 AM ET at e4bf32d (2.4.2 on main). **Outstanding review:** 2.4.2 has no afternoon verification in this log (the afternoon task is paused), and this build is not independently verified either. Draft PR #2 (`codex/quest-focus-return`: `index.html`, `src/framing.js`, `src/main.js`, `tools/framing.test.mjs`, `tools/vrcheck.mjs`) is still open GPT work, so this run stayed out of those files except the one-line `BUILD_BASE` bump. The blink work (2.3.4–2.3.8) is live and still waiting for Jack's headset report; no new evidence, so nothing there was changed. This run took the step the Dec 18 handoff named: the research desk.
 - Size rule for the desk: it is 0.91 m wide over 1300 px (0.7 mm per px), 1.1 m from the seated eye and tilted about 25° off the line of sight, so 47 px is 1.5° there (`DESK = 47` in `src/invest.js`). Before, body text was 33–44 px (1.1–1.4°).
@@ -362,16 +387,18 @@ the whole list by impact, not only from Jack's latest complaints. Mark items don
 - [x] Investments wall: level tags are 1.0°/1.34° and fill the chart height; Returns view and summary walls still have 33–44 px text (2.3.9) — fixed 2.4.1
 - [ ] Apex research panel: a setup label over about 20 letters is cut with "…"; still only two rows per page (2.4.2)
 - [x] Research desk: text sizes not measured against 1.5° at its distance (2.4.2) — fixed 2.4.3
-- [ ] Research desk: a level tag on an Agentic name with no plan price reads "— from —" (2.4.3, seen in the script)
+- [x] Research desk: a level tag on an Agentic name with no plan price reads "— from —" (2.4.3, seen in the script) — fixed 2.4.4
 - [ ] Research desk: Research notes are three lines a page, so a long note runs to several pages; the widest ticker with a stale time shrinks the owner label to 38 px (2.4.3)
 - [ ] `tools/vrcheck.mjs` does not press a desk tab, pager or day stepper in a session; the desk measure script lives outside the repo (2.4.3)
 - [ ] `tools/vrcheck.mjs` does not press a side-screen tab, row or pager in a session; wait for PR #2 before editing it (2.4.2)
-- [ ] Investments wall: an entry-zone range in its tag shrinks to 37 px (1.19°); the tag is 350 px wide and the range needs about 410 (2.4.1)
-- [ ] Investments wall: with SPY comparison on, the footer still shows the stop note instead of the comparison hint (2.4.1, seen in the script)
+- [ ] Investments wall: an entry-zone range in its tag shrinks to 37 px (1.19°); the tag is 350 px wide and the range needs about 410 (2.4.1) — fixed 2.4.4 for ranges under $1,000; a four-digit range reads 43 px
+- [ ] Investments wall: with SPY comparison on, the footer still shows the stop note instead of the comparison hint (2.4.1, seen in the script) — fixed 2.4.4
 - [ ] `tools/vrcheck.mjs` does not press a wall pager or level tag in a session, and has no text-size check; the wall measure script lives outside the repo (2.4.1)
 - [ ] Investments wall: with one name line there is an empty line under the name; a short paper history (4 closes) leaves the chart mostly empty (2.3.9)
 - [ ] Session entry and passthrough Sports still have a frame with two screen uploads; VR Sports sends three 1024 px room textures in one frame on first visit (2.3.8)
 - [x] vrcheck passthrough Study: trigger press after hovering the deck's Focus control did not register in 1 of 3 runs (Dec 14 afternoon, 2.3.8); emulator timing suspected — Dec 16: 3 of 3 runs on 2.4.0 and 1 of 1 on 2.3.9 (Invest); fixed in vrcheck with a 30-frame settle after Focus
+- [ ] Investments: every Agentic name shows "—" for its plan price with the Dec 9 plan file; cause not checked (2.4.4)
+- [ ] Investments wall: the stale plan time under the name shrinks to 44 px (2.4.4)
 - [ ] `tools/vrcheck.mjs` cannot measure frame time around a press or exit, so hitch fixes rest on code reading (2.3.6)
 - [x] Study timer uploads a 1.7-megapixel texture every second while running (2.3.4) — fixed 2.3.7: only the 498×498 clock area is sent
 - [~] `tools/vrcheck.mjs` does not run the Study timer or count texture uploads (2.3.7) — 2.3.8 counts uploads per frame; the timer is still not run
