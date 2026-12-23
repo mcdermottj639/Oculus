@@ -4,6 +4,7 @@ import { C, text, wrap, roundRect } from './panel.js';
 import { live, stamp, isStale, loadLive, historyFor } from './live.js';
 
 import { allocation, paperGrades } from './investsummary.js';
+import { say } from './samplemode.js';
 export const APEX = '#ffbf72',
   AGENTIC = '#60ddd5';
 const SUB = '#b4c6d7',
@@ -460,6 +461,8 @@ export function makeInvestViews({ state, act }) {
       max = Math.ceil(high / step) * step || (min < 0 ? 0 : step);
     const x = (v) => 792 + (span * (v - min)) / (max - min),
       zero = x(0);
+    p.keep?.('figure', 603, 172, 1156 - wide, 480);
+    p.keep?.('column', 1776 - wide, 172, 390 + wide, 470);
     fitValue(c, 'Through ' + date(r.asOf), 1000 + (s.bars.length > 1 ? 174 : 0), 134, WALL, SUB, 470, 'left', false);
     dot(c, 627, 205, accent, 13);
     fitValue(c, s.sym, 657, 222, WALL, C.ink, 214);
@@ -548,6 +551,7 @@ export function makeInvestViews({ state, act }) {
       pad = (max - min || Math.abs(max) * 0.02 || 1) * 0.11;
     const Y = (v) => B - ((v - min + pad) / (max - min + 2 * pad)) * (B - T);
     const X = (i) => L + 22 + ((R - L - 44) * i) / Math.max(1, rows.length - 1);
+    p.keep?.('column', R + 20, T - 8, 378 + wide, 480);
     if (!points) {
       // Price ladder uses a single vertical axis. No line implies elapsed time.
       if (!s.returns && !s.bars.length) label(c, 'Plan levels', L, 138, 52, C.ink, 900, 'left', true);
@@ -564,6 +568,7 @@ export function makeInvestViews({ state, act }) {
         SUB,
       );
       const axis = Math.max(R - 118, L + 966);
+      p.keep?.('omit', axis - 30, T - 8, R + 70 - axis, 480);
       line(c, axis, T + 32, axis, B - 26, GRID, 6);
       if (ok(s.entry)) {
         if (ok(s.stop)) line(c, axis, Y(s.stop), axis, Y(s.entry), C.blocked, 19);
@@ -615,6 +620,7 @@ export function makeInvestViews({ state, act }) {
       label(c, 'Select a level for details.', L, 700, WALL, SUB);
       return;
     }
+    p.keep?.('figure', L, T - 8, R - L + 4, 480);
     for (let i = 0; i <= 4; i++) line(c, L, T + (i * (B - T)) / 4, R, T + (i * (B - T)) / 4);
     if (!s.compare) {
       if (ok(s.entry) && s.hi > s.lo) {
@@ -746,6 +752,7 @@ export function makeInvestViews({ state, act }) {
         refresh();
       }, AGENTIC, active, WALL);
     };
+    p.breakAt?.(286, 208); // on a phone the four sorts share a line
     label(c, 'Agentic', 51, 227, WALL, AGENTIC, 230, 'left', true);
     sort('weight', 'Weight', 286, 248);
     columns.forEach((key, i) => sort(key, key[0].toUpperCase() + key.slice(1), 547 + i * 538, 526));
@@ -753,11 +760,13 @@ export function makeInvestViews({ state, act }) {
     if (!rows.length) label(c, 'No published positive weights', 50, 427, WALL, SUB);
     rows.slice(start, start + 5).forEach((r, i) => {
       const y = 257 + i * 77, id = 'factor-' + r.ticker, hot = p.isHovered(id);
+      p.breakAt?.(547, y + 35); // and the scores go under the ticker
       box(c, 48, y, 2101, 70, hot ? '#335370' : muted, 12);
       fitValue(c, r.ticker + ' ›', 64, y + 51, WALL, C.ink, 212);
       fitValue(c, weight(r.weightPct), 512, y + 51, WALL, AGENTIC, 219, 'right');
       columns.forEach((key, j) => {
         const x = 547 + j * 538, f = r.factors?.[key];
+        p.keep?.('lane', x, y, 526, 70, key[0].toUpperCase() + key.slice(1));
         if (!ok(f?.score)) return label(c, '—', x + 260, y + 50, WALL, SUB, 514, 'center');
         const width = 526 * f.score / 10;
         if (width > 0) box(c, x, y, width, 70, ['#327baa70', '#257e6770', '#765fb070'][j], 8);
@@ -783,6 +792,7 @@ export function makeInvestViews({ state, act }) {
     };
     // Leave any unassigned weight unfilled. Never infer a cash balance.
     ring(0, 2 * Math.PI, GRID);
+    p.keep?.('column', 40, 172, 590, 550);
     let angle = 0;
     a.sectors.forEach((g, i) => {
       const end = angle + (2 * Math.PI * g.weightPct) / Math.max(100, a.total);
@@ -846,6 +856,7 @@ export function makeInvestViews({ state, act }) {
     if (groups.length > 5) pager(p, 'summary', groups.length, 5, 646, 1385, 763, WALL);
   }
   function drawPaper(c, p, d) {
+    p.keep?.('column', 40, 172, 780, 550);
     label(c, 'Five-session paper results', 48, 233, 49, APEX, 770, 'left', true);
     const fields = [
       ['Mean return', signed(d.ret)],
@@ -949,6 +960,8 @@ export function makeInvestViews({ state, act }) {
     if (!s) return missing(c, p);
     if (s.missingDay) return missingDay(c, p, s);
     button(p, 'show-desk', 1780, 647, 368, 78, 'Research desk', () => act.focusPanel('desk'), C.ink, false, WALL);
+    p.keep?.('column', 40, 162, 528, 550);
+    p.breakAt?.(600, 400);
     const agentic = s.kind === 'agentic';
     const title = agentic
       ? returnToFactors ? '‹ Agentic factors' : '‹ Agentic allocation'
@@ -1101,11 +1114,14 @@ export function makeInvestViews({ state, act }) {
   };
   function drawLiveBook(c) {
     box(c, 42, 180, 916, 330, muted);
-    label(c, 'Live book', 76, 250, 52, C.ink, 840, 'left', true);
-    label(c, 'Live book: waiting on Portfolio feed', 76, 318, SIDE, APEX, 850);
+    label(c, say('Live book', 'Sample book'), 76, 250, 52, C.ink, 840, 'left', true);
+    label(c, say('Live book: waiting on Portfolio feed', 'Sample copy: no holdings'), 76, 318, SIDE, APEX, 850);
     linesOf(
       c,
-      'Holdings, leverage, cushion, stops, targets and Buy tickets come from the encrypted Portfolio file, unlocked here.',
+      say(
+        'Holdings, leverage, cushion, stops, targets and Buy tickets come from the encrypted Portfolio file, unlocked here.',
+        'The real app fills this from the encrypted Portfolio file. A sample copy never opens it.',
+      ),
       850,
       SIDE,
     )
@@ -1115,7 +1131,7 @@ export function makeInvestViews({ state, act }) {
   function drawApex(c, p) {
     label(c, 'Apex', 46, 143, 74, APEX, 230, 'left', true);
     drawLiveBook(c);
-    const title = 'Apex v2.9 research (live)';
+    const title = say('Apex v2.9 research (live)', 'Apex research (sample)');
     label(c, title, 48, 598, SIDE, APEX, 904, 'left', true);
     c.font = '600 ' + SIDE + 'px ' + font;
     stampAt(c, 'paper', 950, 598, 878 - c.measureText(title).width, '', SIDE);
@@ -1549,7 +1565,7 @@ export function makeInvestViews({ state, act }) {
     if (live.paper.state !== 'ok')
       return live.paper.state === 'loading' ? 'LOADING APEX PAPER SCAN' : 'APEX PAPER SCAN UNAVAILABLE';
     const d = live.paper.data,
-      tag = 'APEX PAPER SCAN   ·   ' + srcDate('paper').toUpperCase();
+      tag = say('APEX PAPER SCAN', 'SAMPLE SCAN') + '   ·   ' + srcDate('paper').toUpperCase();
     const rows = d.qualified.filter((q) => ok(q.last)).slice(0, 12);
     if (!rows.length) return tag + '   ·   NO PRICES';
     return { label: tag, text: rows.map((q) => q.sym + '  ' + money(q.last)).join('     ·     ') };

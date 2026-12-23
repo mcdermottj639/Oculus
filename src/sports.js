@@ -6,6 +6,7 @@ import { makeClubhouse } from './clubhouse.js';
 import { makeModelDesk } from './modeldesk.js';
 import { scorefeed, loadToday, todayET } from './scorefeed.js';
 import { sports, todaysGames, sportsTicker, shortDate, gameTime, trackedTeam, teamCode } from './slate.js';
+import { ESPN } from './samplemode.js';
 
 const mint = '#80e3c3',
   blue = '#8dd6ff',
@@ -67,7 +68,7 @@ export function makeSports({ state, act }) {
     const { groups, rows, available, checked } = todaysGames(scorefeed.today, day);
     label(c, 'Today', 48, 130, 64, C.ink, 280, 'left', true);
     label(c, shortDate(day) + '   /   Eastern', 280, 124, 38, muted, 550);
-    const coverage = available === 5 ? 'ESPN' : 'ESPN   ·   ' + available + '/5 feeds';
+    const coverage = available === 5 ? ESPN : ESPN + '   ·   ' + available + '/5 feeds';
     label(c, coverage + (checked ? '   ·   Checked ' + checked : ''), 1550, 125, 34, muted, 685, 'right');
     groups.forEach(({ key, name, status, stale, usable, unverified, games }, i) => {
       const x = 48 + i * 304,
@@ -128,6 +129,7 @@ export function makeSports({ state, act }) {
         follow = trackedTeam(key, g);
       box(c, 48, y, 1504, 94, p.isHovered(id) ? '#294658' : follow ? '#14383b' : '#142535');
       box(c, 48, y + 11, 6, 72, accents[key], 3);
+      p.breakAt?.(460); // on a phone the teams and forecast go under the league and time
       label(c, key.toUpperCase(), 73, y + 60, 33, accents[key], 153, 'left', true);
       const status = gameTime(g);
       label(

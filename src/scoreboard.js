@@ -12,6 +12,7 @@ import {
   todayET,
   shiftDate,
 } from './scorefeed.js';
+import { ESPN, LIVE } from './samplemode.js';
 
 const names = { nfl: 'NFL', mlb: 'MLB', nba: 'NBA', cfb: 'College football', cbb: 'College basketball' };
 const college = (key) => key === 'cfb' || key === 'cbb';
@@ -58,7 +59,9 @@ const matchupTime = (g) =>
     ? /TBD|TBA/i.test(g.detail || '')
       ? 'Time TBA'
       : clock(g.date)
-    : g.status || 'Status unavailable';
+    : g.status === 'Live'
+      ? LIVE
+      : g.status || 'Status unavailable';
 const preferred = (games, key, team) => {
   const favorite = favorites.find((f) => f.key === key)?.team;
   const isFavorite = (g) => favorite && (g.home === favorite || g.away === favorite);
@@ -113,7 +116,7 @@ function source(c, entry, x, y, w) {
           : entry?.state === 'ok'
             ? 'Undated'
             : 'Loading';
-  const msg = 'ESPN   ·   ' + (stale && time ? 'Stale   ·   ' : '') + status + (time ? ' ' + time : '');
+  const msg = ESPN + '   ·   ' + (stale && time ? 'Stale   ·   ' : '') + status + (time ? ' ' + time : '');
   label(c, msg, x, y, 31, stale ? C.blocked : dim, w, 'right');
 }
 function unavailable(entry, empty) {

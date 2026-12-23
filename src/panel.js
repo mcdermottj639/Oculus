@@ -1,6 +1,7 @@
 // A flat panel in 3D space whose face is a 2D canvas.
 // Drawing happens on the canvas; hit testing maps a ray hit's UV back to canvas pixels.
 import * as THREE from 'three';
+import { SAMPLE } from './samplemode.js';
 
 // Dark glass: light text on a see-through dark face. `face` stays solid because it is also the ink on light fills.
 export const C = {
@@ -190,6 +191,7 @@ export class Panel {
       this.regions.push({ id: '__focus', x: fx - 10, y: 0, w: fs + 30, h: fs + 30, action: 'focus' });
     }
     this.draw(ctx, this);
+    if (SAMPLE && this.grab) pill(ctx, 'SAMPLE', 44, 48, C.lampInk, C.lamp, 26);
     if (upload) this.tex.needsUpdate = true;
   }
 

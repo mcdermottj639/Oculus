@@ -5,6 +5,7 @@ import { live, isStale, stamp } from './live.js';
 import { scorefeed, todayET } from './scorefeed.js';
 import { gameTime } from './slate.js';
 import { archive, standings, savedLeague, fantasyWeek, savedPicks } from './clubdata.js';
+import { deviceCopy } from './samplemode.js';
 
 const historyURL = 'https://mcdermottj639.github.io/League-History/';
 const hub = 'https://mcdermottj639.github.io/Sports-Hub/#/';
@@ -149,8 +150,8 @@ export function makeClubhouse({ state, act, selection }) {
     // Never enumerate storage, read session keys, send data or write a copy.
     attempted = true;
     try {
-      if (kind === 'match') matchup = savedLeague(JSON.parse(localStorage.getItem('sportshub:league:football')));
-      else weeks = savedPicks(JSON.parse(localStorage.getItem('sportshub:pickem')));
+      if (kind === 'match') matchup = savedLeague(JSON.parse(deviceCopy('sportshub:league:football')));
+      else weeks = savedPicks(JSON.parse(deviceCopy('sportshub:pickem')));
     } catch {
       matchup = null;
       privateTab = 'score';

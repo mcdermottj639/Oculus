@@ -10,9 +10,19 @@ import { sports, todaysGames } from './slate.js';
 import { makeViews } from './views.js';
 import { buildRooms, SPOTS } from './rooms.js';
 import { FOCUS_DISTANCE, pairs, sidePairs, previewFrame, readingPose } from './framing.js';
+import { findHeadset, launcherStatus } from './launch.js';
+import { flatStage } from './flatstage.js';
+import { readingView } from './reading.js';
+import { SAMPLE, ESPN, say, startSamples } from './samplemode.js';
+if (SAMPLE) await startSamples(); // before anything reads a feed
 const BUILD_BASE = '2.4.4';
 const buildId = () => BUILD_BASE;
-const prefix = location.pathname.includes('/lab/') || BUILD_BASE.endsWith('-lab') ? 'shq.lab.' : 'shq.';
+// Samples keep their own settings and grades, apart from the visitor's.
+const prefix = SAMPLE
+  ? 'shq.sample.'
+  : location.pathname.includes('/lab/') || BUILD_BASE.endsWith('-lab')
+    ? 'shq.lab.'
+    : 'shq.';
 const LAYOUT_KEY = prefix + 'layout.v3',
   LOG_KEY = prefix + 'testlog.v1';
 const STUDY_KEY = prefix + 'study.v1',
@@ -143,7 +153,14 @@ function saveStudy() {
 
 // ---------- renderer, scene, camera ----------
 const canvasHost = document.getElementById('scene');
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+let renderer,
+  flatOnly = false; // true when this browser cannot draw 3D: launcher and flat panels only
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+} catch {
+  flatOnly = true;
+  renderer = flatStage();
+}
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 3)); // phones are 3×; capping at 2 blurred the preview
 // Sharpness in the headset: render above the browser's default eye-buffer size, keep foveation light, filter textures at the GPU's best.
 const qualityLevels = { native: 1, balanced: 1.15, sharp: 1.4 };
@@ -642,6 +659,11 @@ function setDock(id) {
 }
 function showPanel(id, bringForward = false) {
   if (zoneOf[id] !== state.dock) return;
+  if (onePanel()) {
+    if (id !== shownPanel()) return focusPanel(id);
+    reader.scrollTop = 0;
+    return;
+  }
   if (state.paired && !Object.hasOwn(readingLayout(), id)) return focusPanel(id);
   if (state.focus || (!state.paired && bringForward && reader.hidden)) focusPanel(id);
   else if (!reader.hidden) {
@@ -1213,7 +1235,7 @@ function syncMenu() {
     for (const group of slate.groups) {
       const el = document.createElement('div'),
         val = document.createElement('strong');
-      el.textContent = 'ESPN · ' + group.name;
+      el.textContent = ESPN + ' · ' + group.name;
       val.textContent = group.status + (group.unverified ? ' · Missing ranks for ' + group.unverified : '');
       if (!group.usable || group.stale || group.unverified) val.className = 'warning';
       el.append(val);
@@ -1302,13 +1324,22 @@ $('clear-log').addEventListener('click', () => {
 let preview = false,
   wideRoom = false;
 const narrow = () => matchMedia('(max-aspect-ratio: 1/1)').matches;
+const phone = () => matchMedia('(max-width: 599.98px)').matches;
+const inRoom = () => wideRoom && !flatOnly;
+// Under 600 px wide the preview is one panel at a time, laid out as a page (reading.js).
+const onePanel = () => preview && !state.mode && phone() && !inRoom();
+const shownPanel = () => state.focus || SCREENS[state.dock].map(([id]) => id).find((id) => panels[id].mesh.visible);
 const reader = $('reader');
 function updateFlat() {
   const active = preview && !state.mode;
-  const stacked = active && narrow() && !wideRoom;
+  const one = onePanel();
+  const stacked = active && !inRoom() && (one || flatOnly || narrow());
   document.body.classList.toggle('stacked', stacked);
+  document.body.classList.toggle('no-room', stacked && (one || flatOnly));
+  document.body.classList.toggle('one', one);
+  $('text-size').hidden = !one;
   $('flatdock').hidden = $('menu-pill').hidden = $('paneldock').hidden = !active;
-  $('scene-toggle').hidden = !active || !narrow();
+  $('scene-toggle').hidden = !active || flatOnly || !(narrow() || phone());
   $('scene-toggle').textContent = wideRoom ? 'Panel view' : 'Full room';
   reader.hidden = !stacked;
   for (const b of document.querySelectorAll('#flatdock button')) {
@@ -1334,27 +1365,61 @@ function updateFlat() {
     add(labels[id], () => focusPanel(state.focus === id ? null : id), state.focus === id);
     if (stacked && panels[id].mesh.visible) cards.push(panels[id].article);
   }
+  if (one) {
+    // Only the panels' own names stay on the dock. All, Pair and the side pair show several at once.
+    const id = shownPanel();
+    while (nav.childElementCount > SCREENS[state.dock].length) nav.firstChild.remove();
+    SCREENS[state.dock].forEach(([name], i) => {
+      nav.children[i].onclick = () => focusPanel(name);
+      nav.children[i].className = name === id ? 'primary' : '';
+      nav.children[i].setAttribute('aria-pressed', String(name === id));
+    });
+    cards.splice(0, cards.length, panels[id].article);
+  }
   if (reader.firstChild !== cards[0] || reader.childElementCount !== cards.length) {
     reader.replaceChildren(...cards);
     reader.scrollTop = 0;
   }
+  if (stacked) for (const [id] of SCREENS[state.dock]) panels[id].layCard();
   resize();
 }
-// On portrait phones the same interactive textures double as a scrollable panel reader.
-// Native scrolling and zoom work without changing the saved headset layout.
+// On portrait screens the same interactive textures double as a scrollable panel reader.
+// On a phone, and for any card that is enlarged, the page version takes the picture's place.
+// None of this changes the saved headset layout.
 for (const p of Object.values(panels)) {
   const card = document.createElement('article'),
     bar = document.createElement('header'),
     zoom = document.createElement('button'),
     scroller = document.createElement('div');
+  const page = readingView(p, () => {
+    if (onePanel()) reader.scrollTop = 0;
+  });
+  let large = false,
+    follows = false;
   bar.textContent = labels[p.id];
   zoom.type = 'button';
   zoom.textContent = 'Enlarge';
   zoom.onclick = () => {
-    const large = scroller.classList.toggle('large');
+    large = !large;
     zoom.textContent = large ? 'Fit' : 'Enlarge';
-    scroller.scrollLeft = 0;
     zoom.setAttribute('aria-pressed', String(large));
+    p.layCard();
+  };
+  p.layCard = () => {
+    if (!card.isConnected || reader.hidden) return;
+    const one = onePanel(),
+      read = one || large;
+    card.classList.toggle('reading', read);
+    if (!read) return;
+    if (!follows) {
+      // From the first use on, the page version follows every repaint of the picture.
+      follows = true;
+      p.redraw = (upload) => {
+        Panel.prototype.redraw.call(p, upload);
+        p.layCard();
+      };
+    }
+    page.show(scroller.clientWidth - 28, (one ? bigText : large) ? 1.3 : 1);
   };
   p.canvas.setAttribute('aria-label', labels[p.id]);
   p.canvas.addEventListener('click', (e) => {
@@ -1364,10 +1429,18 @@ for (const p of Object.values(panels)) {
     else if (typeof hit?.action === 'function') hit.action();
   });
   bar.append(zoom);
-  scroller.append(p.canvas);
+  scroller.append(p.canvas, page.root);
   card.append(bar, scroller);
   p.article = card;
 }
+// On a phone one Enlarge button in the top bar serves every panel.
+let bigText = false;
+$('text-size').onclick = () => {
+  bigText = !bigText;
+  $('text-size').textContent = bigText ? 'Fit' : 'Enlarge';
+  $('text-size').setAttribute('aria-pressed', String(bigText));
+  updateFlat();
+};
 function flat(on) {
   preview = on;
   ui.hidden = on;
@@ -1393,38 +1466,28 @@ renderer.domElement.addEventListener('webglcontextrestored', () => {
   onLiveNow();
   $('retry').hidden = !!rooms?.real && !rooms.real.degraded;
 });
-let xrReady = false;
-async function checkSupport() {
-  const status = $('support');
-  // Phones and desktops go straight to preview. Quest requires a user gesture.
-  const autoFlat = () => flat(true);
-  if (!navigator.xr) {
-    autoFlat();
-    status.textContent =
-      'This device has no headset mode. Use the preview here or open this page in Quest Browser.';
-    $('enter-ar').disabled = true;
-    $('enter-vr').disabled = true;
-    return;
-  }
-  const [ar, vr] = await Promise.all([
-    navigator.xr.isSessionSupported('immersive-ar').catch(() => false),
-    navigator.xr.isSessionSupported('immersive-vr').catch(() => false),
-  ]);
-  $('enter-ar').disabled = !ar;
-  $('enter-vr').disabled = !vr;
-  xrReady = ar || vr;
-  if (!xrReady) autoFlat();
-  status.textContent =
-    ar || vr
-      ? 'Headset ready.'
-      : 'No headset on this device. Use the preview here or open this page in Quest Browser.';
+// A link that names a room, look or league opens it straight away in a browser with no
+// headset. A bare link stops at the launcher, which says so and offers the preview.
+const directLink = legacyLink || validRooms.includes(requestedRoom) || !!linkedKey;
+function checkSupport() {
+  return findHeadset(navigator.xr, (answer) => {
+    const { found, title, note } = launcherStatus(answer, !flatOnly);
+    // A browser that has not answered yet keeps its Enter buttons, so a slow headset is never locked out.
+    if ('ar' in answer) $('enter-ar').disabled = !answer.ar || flatOnly;
+    if ('vr' in answer) $('enter-vr').disabled = !answer.vr || flatOnly;
+    $('launch').classList.toggle('no-headset', !found);
+    const lead = document.createElement('strong');
+    lead.textContent = title;
+    $('support').replaceChildren(lead, note);
+    if (!found && !answer.slow && directLink && !preview) flat(true);
+  });
 }
 
 // ---------- live data ----------
 function onLiveNow() {
   syncMenu();
   const t = views.tickerText();
-  if (rooms) rooms.setTicker(t || 'PAPER SCAN UNAVAILABLE');
+  if (rooms) rooms.setTicker(t || say('PAPER SCAN UNAVAILABLE', 'SAMPLE SCAN'));
   if (rooms && state.dock === 'sports') rooms.setSportsTicker(views.sports.ticker());
 }
 // Coalesce near-simultaneous feed completions. Avoid repainting large wall
@@ -1532,23 +1595,32 @@ if (document.fonts)
     dock.redraw();
   });
 $('build').textContent = 'Build ' + buildId();
+if (SAMPLE) {
+  document.title = 'Sample · ' + document.title;
+  $('sample-tag').hidden = false;
+  $('source-note').textContent =
+    'Everything here is made up for a test copy. No feed, account or saved record is read.';
+}
 renderLog();
 showLanding();
 checkSupport();
+if ($('hide-menu').dataset.early) flat(true); // tapped before this script had loaded
 refreshSports();
-buildRooms(renderer)
-  .then((r) => {
-    rooms = r;
-    rig.add(r.root);
-    r.setEyeHeight?.(EYE + stage.position.y);
-    applyZone({ snap: true });
-    onLiveNow();
-    if (!r.real || r.real.degraded) $('retry').hidden = false;
-  })
-  .catch((e) => {
-    console.error('Rooms failed to build', e);
-    $('retry').hidden = false;
-  });
+// Without 3D there is no room to stand in, so do not download one.
+if (!flatOnly)
+  buildRooms(renderer)
+    .then((r) => {
+      rooms = r;
+      rig.add(r.root);
+      r.setEyeHeight?.(EYE + stage.position.y);
+      applyZone({ snap: true });
+      onLiveNow();
+      if (!r.real || r.real.degraded) $('retry').hidden = false;
+    })
+    .catch((e) => {
+      console.error('Rooms failed to build', e);
+      $('retry').hidden = false;
+    });
 $('retry').onclick = () => location.reload();
 window.__shq = {
   setDock,

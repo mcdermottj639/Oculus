@@ -1,6 +1,7 @@
 // Only the current Eastern calendar day belongs on the cross-league wall.
 // Previous days remain accessible through each league's date controls.
 import { includeGame } from './scorefeed.js';
+import { LIVE, say } from './samplemode.js';
 export const sports = { nfl: 'NFL', nba: 'NBA', mlb: 'MLB', cfb: 'CFB Top 25', cbb: 'CBB Top 25' };
 const clock = new Intl.DateTimeFormat('en-US', {
   hour: '2-digit',
@@ -11,7 +12,7 @@ const clock = new Intl.DateTimeFormat('en-US', {
 export const timeET = (iso) => (Number.isFinite(Date.parse(iso)) ? clock.format(new Date(iso)) : '');
 export function gameTime(g) {
   if (g.status === 'Scheduled') return (g.timeValid !== false && timeET(g.date)) || g.detail || 'Time pending';
-  if (g.status === 'Live') return 'Live · ' + (g.detail || 'In progress');
+  if (g.status === 'Live') return LIVE + ' · ' + (g.detail || 'In progress');
   return g.status || 'Status unavailable';
 }
 export function trackedTeam(key, g) {
@@ -84,7 +85,7 @@ export function sportsTicker(entries, day) {
   });
   if (available < groups.length) scores.push(available + ' of 5 feeds available');
   return {
-    label: 'ESPN  ·  ' + shortDate(day) + (checked ? ' · ' + checked + ' ET' : ' · Eastern'),
+    label: say('ESPN', 'SAMPLE') + '  ·  ' + shortDate(day) + (checked ? ' · ' + checked + ' ET' : ' · Eastern'),
     text: scores.join('     •     ') || 'No matching games listed today',
   };
 }

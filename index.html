@@ -58,7 +58,7 @@
         border-radius: 22px;
         z-index: 2;
       }
-      .card, #menu-pill, #scene-toggle, #flatdock, #paneldock {
+      .card, #topbar button, #flatdock, #paneldock {
         background: var(--panel);
         border: 1px solid #99b9dc45;
         box-shadow: 0 5px 24px #0004;
@@ -139,7 +139,7 @@
       .quiet { min-height: 44px; font-size: 14px; background: transparent; }
       #app-card { order: -1; grid-column: 1 / -1; border-color: var(--lamp); }
       #error { color: var(--bad); }
-      #support { font-size: 13px; }
+      #support strong { display: block; font-size: 16px; font-weight: 600; color: var(--on); }
       #room-hint { min-height: 3em; }
       #start-rooms button {
         --accent: #74dcff;
@@ -183,11 +183,17 @@
         border-color: var(--accent);
         box-shadow: inset 0 -3px var(--accent);
       }
-      #launch:has(#enter-ar:disabled):has(#enter-vr:disabled) #hide-menu {
+      /* No headset: the preview is the way in, so it comes first and takes the main colour. */
+      .no-headset :is(#enter-vr, #enter-ar) { background: #142132; border-color: #293b50; color: #96aabe; }
+      .no-headset :is(#enter-vr, #enter-ar):enabled { color: var(--on); }
+      .no-headset #hide-menu {
+        min-height: 52px;
+        font-size: 16px;
         color: var(--lamp-ink);
         background: var(--lamp);
         border-color: var(--lamp);
       }
+      .no-headset #headset-ways { order: 1; }
       #options { gap: 0; padding-block: 10px; }
       details { min-width: 0; }
       details + details { border-top: 1px solid #314354; }
@@ -218,17 +224,34 @@
       #build { padding-block: 10px 3px; text-align: center; }
       details label { display: block; font-size: 14px; margin-bottom: 8px; }
       select { width: 100%; margin-bottom: 8px; }
-      #menu-pill, #scene-toggle, #retry {
+      #topbar {
         position: fixed;
         top: var(--top);
+        left: var(--left);
+        right: var(--right);
+        z-index: 3;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        pointer-events: none;
+      }
+      #topbar button { min-height: 44px; padding-inline: 14px; border-radius: 22px; font-size: 14px; pointer-events: auto; }
+      #menu-pill { width: 80px; }
+      #sample-tag, #text-size { margin-left: auto; }
+      #sample-tag:not([hidden]) + #text-size { margin-left: 0; }
+      #sample-tag {
+        padding: 2px 11px;
+        border-radius: 13px;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--lamp-ink);
+        background: var(--lamp);
+      }
+      #retry {
+        position: fixed;
         z-index: 3;
         min-height: 44px;
         border-radius: 22px;
-        font-size: 14px;
-      }
-      #menu-pill { left: var(--left); width: 88px; }
-      #scene-toggle { left: calc(var(--left) + 96px); padding-inline: 16px; }
-      #retry {
         right: var(--right);
         top: calc(var(--top) + 52px);
         background: #422c20;
@@ -287,7 +310,7 @@
         margin: 8px 2px;
         font: 600 19px var(--display);
       }
-      #reader button { min-height: 44px; padding: 5px 15px; font-size: 13px; }
+      #reader header button { min-height: 44px; padding: 5px 15px; font-size: 13px; }
       #reader article > div {
         overflow: auto;
         border-radius: 13px;
@@ -295,11 +318,57 @@
         border: 1px solid var(--line);
       }
       #reader canvas { display: block; width: 100%; height: auto; }
-      #reader .large canvas { width: max(180%, 780px); }
+      /* The page version of a panel (src/reading.js): on phones, and for an enlarged card. */
+      #reader .sheet, #reader .reading > div > canvas { display: none; }
+      #reader .reading .sheet { display: block; padding: 14px; line-height: 1.32; }
+      .sheet :is(.r-stack, .r-row, .r-line, .r-cell, .r-words, .r-card, .r-tap, .r-column, .r-lane) { display: block; min-width: 0; max-width: 100%; }
+      .sheet .r-words { overflow-wrap: anywhere; }
+      .sheet .r-line > :is(.r-words, .r-picture) { display: inline-block; vertical-align: middle; }
+      .sheet .r-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+      .sheet .r-tiles { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; max-width: 100%; }
+      .sheet .r-break { flex: 0 0 100%; height: 0; margin-top: -6px; }
+      .sheet .r-dot::before {
+        content: '';
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        margin-right: 7px;
+        border-radius: 5px;
+        background: var(--dot);
+      }
+      .sheet .r-lane { padding: 5px 9px 6px; border: 1px solid #ffffff14; border-radius: 9px; }
+      .sheet .r-lane > .r-words:first-child { color: var(--soft); }
+      .sheet .r-figure { display: block; position: relative; width: 100%; }
+      .sheet .r-spot { position: absolute; min-height: 0; padding: 0; border: 0; background: transparent; }
+      .sheet .r-picture { max-width: 100%; margin-inline: auto; }
+      .sheet .r-cell > .r-picture[style*='height'] { margin-inline: 0; }
+      .sheet .r-tap.r-more { position: relative; padding-right: 27px; }
+      .sheet .r-tap.r-more::after {
+        content: '›';
+        position: absolute;
+        right: 11px;
+        top: 50%;
+        transform: translateY(-54%);
+        font-size: 21px;
+        color: var(--more);
+      }
+      .sheet :is(.r-card, .r-tap) { width: 100%; padding: 10px 11px; border: 1px solid transparent; border-radius: 12px; }
+      .sheet .r-slim { padding-inline: 7px; }
+      .sheet .r-tap { min-width: 44px; min-height: 44px; font: inherit; text-align: inherit; background: #ffffff0a; border-color: #ffffff14; }
       .stacked { --horizon: clamp(160px, 31dvh, 330px); }
+      /* One panel at a time on a phone, or no 3D at all: the panels take the room's space. */
+      .no-room { --horizon: calc(var(--top) + 79px); }
+      .no-room #scene { visibility: hidden; }
+      .one #reader header { display: none; }
+      .one #reader article { padding-top: 8px; }
+      .no-room #retry { display: none; }
       .stacked #scene { bottom: auto; height: var(--horizon); }
+      .no-room.stacked #scene { height: 1px; }
       .stacked #paneldock { top: calc(var(--horizon) - 27px); bottom: auto; }
       .stacked #reader { padding-top: 30px; }
+      @media (max-width: 599.98px) {
+        #ui { width: calc(100% - var(--left) - var(--right)); }
+      }
       @media (min-width: 710px) and (max-width: 1000px) and (min-height: 450px) {
         #ui { width: calc(100% - var(--left) - var(--right)); grid-template-columns: repeat(2, minmax(0, 1fr)); }
       }
@@ -310,7 +379,7 @@
           gap: 0 14px;
           align-content: start;
         }
-        #reader article:only-child, #reader article:has(.large) { grid-column: 1 / -1; }
+        #reader article:only-child, #reader .reading { grid-column: 1 / -1; }
       }
       @media (min-aspect-ratio: 1.5/1) and (min-width: 960px) {
         #paneldock { bottom: var(--bottom); left: auto; right: calc(50% + 4px); max-width: calc(50% - var(--left) - 4px); }
@@ -380,7 +449,7 @@
         </header>
         <nav class="row" id="start-rooms" aria-label="Choose a room"></nav>
         <p id="room-hint" aria-live="polite"></p>
-        <div class="row">
+        <div class="row" id="headset-ways">
           <button id="enter-vr" type="button">Enter Skyline</button>
           <button id="enter-ar" type="button">Mixed reality</button>
         </div>
@@ -407,7 +476,7 @@
         <details>
           <summary>Data and refresh</summary>
           <div id="source-list" aria-live="polite"></div>
-          <p class="tag">
+          <p class="tag" id="source-note">
             The Sports room checks today’s ESPN scores every minute. Other feeds follow their own schedules. Market prices
             and scores can be delayed. This workspace cannot place orders.
           </p>
@@ -460,8 +529,12 @@
       </section>
     </main>
 
-    <button id="menu-pill" type="button" hidden>Menu</button>
-    <button id="scene-toggle" type="button" hidden>Full room</button>
+    <div id="topbar">
+      <button id="menu-pill" type="button" hidden>Menu</button>
+      <button id="scene-toggle" type="button" hidden>Full room</button>
+      <p id="sample-tag" hidden>Sample</p>
+      <button id="text-size" type="button" aria-pressed="false" hidden>Enlarge</button>
+    </div>
     <button id="retry" type="button" hidden>Room unavailable · Reload</button>
     <nav id="paneldock" aria-label="Focus a screen" hidden></nav>
     <section id="reader" aria-label="Interactive panels" hidden></section>
@@ -472,6 +545,34 @@
       <button type="button" data-zone="study">Study</button>
     </nav>
 
+    <script>
+      // Until the app's own modules are running: keep an early tap on Preview, and never
+      // leave "Checking for a headset…" on the screen if they are slow or fail to load.
+      (() => {
+        const preview = document.getElementById('hide-menu'),
+          status = document.getElementById('support');
+        let failed = false;
+        preview.onclick = () => {
+          preview.dataset.early = 'yes';
+          status.textContent = 'Opening the preview…';
+        };
+        addEventListener(
+          'error',
+          (e) => {
+            if (window.__shq || (e.target !== window && e.target.tagName !== 'SCRIPT')) return;
+            failed = true;
+            status.textContent = 'The app did not load. Check the connection, then reload.';
+            preview.textContent = 'Reload';
+            preview.onclick = () => location.reload();
+          },
+          true,
+        );
+        setTimeout(() => {
+          if (!window.__shq && !failed && !preview.dataset.early)
+            status.textContent = 'No headset found yet. The preview is still loading…';
+        }, 5000);
+      })();
+    </script>
     <script type="module" src="src/main.js"></script>
   </body>
 </html>

@@ -247,6 +247,8 @@ export function makeArchive({ state, act }) {
         225,
         true,
       );
+      p.keep?.('column', x, 458, 734, 340, name); // on a phone each team's last games stay one chart
+      p.keep?.('figure', x, 524, 734, 270);
       label(c, 'Prior record   ' + record, x + 12, 507, 38, C.ink, 'left', 420, true);
       if (recent.length)
         label(c, 'Last ' + recent.length + ' · tap a margin', x + 722, 505, 30, C.soft, 'right', 354);
