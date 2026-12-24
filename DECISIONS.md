@@ -2,6 +2,14 @@
 
 Dated record of choices that are easy to forget. Newest first.
 
+## 2026-12-23 · Launcher and preview without a headset (review branch, not released)
+
+- The launcher answers at once when the browser has no WebXR or says no headset, and after 5 seconds when it never answers. It then says "No headset found" and puts the preview first. Enter stays on while a browser is still silent, so a slow headset is never locked out. A link that names a room still opens the preview by itself.
+- Under 600 px wide the preview shows one panel at a time as a page. `src/reading.js` runs the panel's own draw code against a recorder and lays the same words, buttons and charts out in one column, 14 px or larger. There is no second layout to keep up. Panels may give it hints with `p.keep?.()` and `p.breakAt?.()`. In the headset those calls do nothing.
+- A browser that cannot draw 3D gets the launcher and the same panels (`src/flatstage.js`).
+- Sample mode is on only with `?sample=1`, or `<html data-sample="1">` in a packaged test copy. It is never remembered and never stands in for a feed that failed. Every screen then says "Sample", not "live", and no feed, account file or saved record is read.
+- Hands, controllers, the frame loop and the room build are unchanged. `node tools/previewcheck.mjs` covers the launcher and the preview.
+
 ## 2026-12-10 · Auto-merge claude branches to production
 
 Jack asked for every push to a `claude/**` branch to merge into main automatically and reach the live site. `.github/workflows/automerge-claude.yml` merges the pushed commit into main (fast-forward when possible, otherwise a merge commit, never forced), runs the syntax checks and tests, pushes main, runs `tools/deploy.sh --production` and deletes the branch. Deploy is a script, not a push-triggered workflow, so the workflow calls it directly. A conflict or failed test fails the run and leaves main and the branch untouched. A `GITHUB_TOKEN` push cannot change `.github/workflows/`, so a branch that edits the workflow must be merged by a person. Lab work stays on `realism` and ships with `tools/deploy.sh`; do not put lab experiments on a `claude/` branch.
