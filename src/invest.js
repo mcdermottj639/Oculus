@@ -1,9 +1,9 @@
 // The wall and research desk always follow the same explicit selection.
 // Plan values, scan prices and recorded closes have separate labels and dates.
-import { C, text, wrap, roundRect } from './panel.js?v=f9e3dc2';
-import { live, stamp, isStale, loadLive, historyFor } from './live.js?v=f9e3dc2';
+import { C, text, wrap, roundRect } from './panel.js?v=911dd25';
+import { live, stamp, isStale, loadLive, historyFor } from './live.js?v=911dd25';
 
-import { allocation, paperGrades } from './investsummary.js?v=f9e3dc2';
+import { allocation, paperGrades } from './investsummary.js?v=911dd25';
 export const APEX = '#ffbf72',
   AGENTIC = '#60ddd5';
 const SUB = '#b4c6d7',
@@ -13,6 +13,9 @@ const ok = Number.isFinite;
 const money = (n) => (ok(n) ? '$' + n.toFixed(2) : '—');
 const num = (n, digits = 1) => (ok(n) ? n.toFixed(digits) : '—');
 const weight = (n) => (ok(n) ? num(n) + '%' : '—');
+// Whole-dollar plan levels read shorter without ".00"; anything else keeps its cents.
+const dollars = (n) => (ok(n) ? '$' + (Number.isInteger(n) ? n : n.toFixed(2)) : '—');
+const zoneOf = (lo, hi) => (ok(lo) && ok(hi) ? (lo !== hi ? dollars(lo) + '–' + dollars(hi) : dollars(lo)) : '—');
 const signed = (n, unit = '%') => (ok(n) ? (n > 0 ? '+' : n < 0 ? '−' : '') + num(Math.abs(n)) + unit : '—');
 const change = (v, ref) => (ok(v) && ok(ref) && ref > 0 ? (v / ref - 1) * 100 : null);
 const tone = (n) => (!ok(n) || n === 0 ? C.ink : n > 0 ? C.moving : C.blocked);
@@ -688,7 +691,9 @@ export function makeInvestViews({ state, act }) {
       ? 'Same dates for both · turn SPY off for plan levels'
       : s.touch
         ? 'Low crossed stop ' + date(s.touch.date) + ' · ' + money(s.touch.low) + ' · exit unconfirmed'
-        : s.planLabel + '   ' + money(s.plan) + '   ·   ' + date(s.planDay);
+        : s.kind === 'agentic' && !ok(s.plan)
+          ? 'No plan price published   ·   ' + date(s.planDay)
+          : s.planLabel + '   ' + money(s.plan) + '   ·   ' + date(s.planDay);
     fitValue(c, info, L, 710, WALL, crossed ? C.blocked : SUB, 1180, 'left', false);
   }
   // Keep portfolio navigation separate from the pinned stock and its inspection state.
@@ -813,7 +818,18 @@ export function makeInvestViews({ state, act }) {
       box(c, 634, y, 1514, 70, p.isHovered(id) ? '#294357' : muted, 12);
       box(c, 635, y + 7, 9, 56, tint, 4);
       fitValue(c, selected ? g.ticker : g.sector, 667, y + 51, WALL, C.ink, 560);
-      if (selected) fitValue(c, 'Plan price   ' + money(g.spot), 1250, y + 51, WALL, SUB, 580, 'left', false);
+      if (selected)
+        fitValue(
+          c,
+          ok(g.spot) ? 'Plan price   ' + money(g.spot) : 'Entry zone   ' + zoneOf(g.entryLo, g.entryHi),
+          1250,
+          y + 51,
+          WALL,
+          SUB,
+          580,
+          'left',
+          false,
+        );
       else {
         box(c, 1250, y + 29, 330, 13, GRID, 6);
         box(c, 1250, y + 29, Math.max(2, (330 * g.weightPct) / groups[0].weightPct), 13, tint, 4);
@@ -972,11 +988,13 @@ export function makeInvestViews({ state, act }) {
     const name = linesOf(c, s.name || '—', 495, WALL);
     label(c, name[0], 54, 302, WALL, SUB, 495);
     if (name.length > 1) label(c, name.slice(1).join(' '), 54, 352, WALL, SUB, 495);
+    // Most published targets carry an entry zone but no plan price. Lead with the zone, not a dash.
+    const zoneOnly = s.kind === 'agentic' && !ok(s.price) && ok(s.entry);
     const stalePrice = isStale(s.point ? 'paper' : s.src);
     fitValue(
       c,
       (stalePrice ? 'Stale · ' : '') +
-        (s.point ? 'Close' : s.planLabel) +
+        (s.point ? 'Close' : zoneOnly ? (s.lo !== s.hi ? 'Entry zone' : 'Entry') : s.planLabel) +
         ' · ' +
         date(s.point?.date || s.planDay),
       54,
@@ -987,8 +1005,12 @@ export function makeInvestViews({ state, act }) {
       'left',
       false,
     );
-    label(c, money(s.price), 49, 494, 80, C.ink, 515, 'left', true);
-    const [k, v] = entryDistance(s, s.price);
+    if (zoneOnly) fitValue(c, zoneOf(s.lo, s.hi), 49, 494, 80, C.ink, 515);
+    else label(c, money(s.price), 49, 494, 80, C.ink, 515, 'left', true);
+    const [k, v] =
+      zoneOnly && ok(s.target)
+        ? [s.lo !== s.hi ? 'Zone top to target' : 'Entry to target', signed(change(s.target, s.hi))]
+        : entryDistance(s, s.price);
     label(c, k, 54, 554, WALL, SUB, 495);
     label(c, v, 52, 622, 63, C.ink, 495, 'left', true);
     fitValue(
@@ -1263,7 +1285,7 @@ export function makeInvestViews({ state, act }) {
     const d = live.agentic.data,
       alloc = state.tab.agentic === 'alloc';
     label(c, 'Target portfolio', 48, 335, SIDE, C.ink);
-    if (!alloc) label(c, 'Plan price', 650, 335, SIDE, SUB, 260, 'right');
+    if (!alloc) label(c, 'Entry zone', 740, 335, SIDE, SUB, 260, 'right');
     label(c, alloc ? 'Planned weight' : 'Target', 923, 335, SIDE, SUB, alloc ? 480 : 250, 'right');
     const max = Math.max(1, ...d.names.map((n) => n.weightPct || 0));
     sideList(p, 'agentic', d.names, (r, y) => {
@@ -1276,8 +1298,8 @@ export function makeInvestViews({ state, act }) {
         if (r.weightPct > 0) box(c, 305, y + 56, Math.max(2, (400 * r.weightPct) / max), 15, AGENTIC, 1);
         label(c, weight(r.weightPct), 922, y + 80, 48, C.ink, 202, 'right');
       } else {
-        label(c, money(r.spot), 650, y + 80, 44, SUB, 314, 'right');
-        label(c, money(r.target), 923, y + 80, 48, C.ink, 262, 'right');
+        fitValue(c, zoneOf(r.entryLo, r.entryHi), 740, y + 80, 44, SUB, 430, 'right', false);
+        label(c, dollars(r.target), 923, y + 80, 48, C.ink, 170, 'right');
       }
     });
     button(
@@ -1398,8 +1420,9 @@ export function makeInvestViews({ state, act }) {
       return;
     }
     if (!b) {
-      label(c, s.planLabel + '   ·   ' + date(s.planDay), 48, 298, DESK, SUB);
-      label(c, money(s.plan), 48, 394, 77, C.ink);
+      const zone = s.kind === 'agentic' && !ok(s.plan) && ok(s.entry);
+      label(c, (zone ? 'Entry zone · no plan price' : s.planLabel) + '   ·   ' + date(s.planDay), 48, 298, DESK, SUB);
+      label(c, zone ? zoneOf(s.lo, s.hi) : money(s.plan), 48, 394, 77, C.ink);
       label(
         c,
         s.bars.length ? 'Select Closes on the wall to inspect a date.' : 'No daily price history for this name.',
