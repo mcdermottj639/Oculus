@@ -1,16 +1,16 @@
 // Spatial HQ: four rooms (or mixed reality), each with its own screens showing live data.
 // Plain three.js + WebXR so it runs in Quest Browser, any desktop browser, and future headsets.
 import * as THREE from 'three';
-import { Panel, C, HOVER_SETTLE_MS } from './panel.js?v=911dd25';
-import { appById } from './content.js?v=911dd25';
-import { restoreStudy, serializeStudy, TIMER_RECT } from './study.js?v=911dd25';
-import { live, onLive, loadLive, isStale, stamp } from './live.js?v=911dd25';
-import { onScores, scorefeed, todayET } from './scorefeed.js?v=911dd25';
-import { sports, todaysGames } from './slate.js?v=911dd25';
-import { makeViews } from './views.js?v=911dd25';
-import { buildRooms, SPOTS } from './rooms.js?v=911dd25';
-import { FOCUS_DISTANCE, pairs, sidePairs, previewFrame, readingPose } from './framing.js?v=911dd25';
-const BUILD_BASE = '2.4.5';
+import { Panel, C, HOVER_SETTLE_MS } from './panel.js?v=42498d9';
+import { appById } from './content.js?v=42498d9';
+import { restoreStudy, serializeStudy, TIMER_RECT } from './study.js?v=42498d9';
+import { live, onLive, loadLive, isStale, stamp } from './live.js?v=42498d9';
+import { onScores, scorefeed, todayET } from './scorefeed.js?v=42498d9';
+import { sports, todaysGames } from './slate.js?v=42498d9';
+import { makeViews } from './views.js?v=42498d9';
+import { buildRooms, SPOTS } from './rooms.js?v=42498d9';
+import { FOCUS_DISTANCE, pairs, sidePairs, previewFrame, readingPose, focusTransition, readingSizes } from './framing.js?v=42498d9';
+const BUILD_BASE = '2.4.6';
 const buildId = () => BUILD_BASE;
 const prefix = location.pathname.includes('/lab/') || BUILD_BASE.endsWith('-lab') ? 'shq.lab.' : 'shq.';
 const LAYOUT_KEY = prefix + 'layout.v3',
@@ -62,6 +62,7 @@ const state = {
   scale: 1,
   tools: false,
   paired: false,
+  focusOrigin: null,
   sideView: false,
   mode: null, // 'immersive-ar' | 'immersive-vr' while in a session
   lastMode: 'immersive-vr',
@@ -272,6 +273,7 @@ function resetLayout(all = false) {
   state.scale = 1;
   state.paired = false;
   state.focus = null;
+  state.focusOrigin = null;
   saveLayout();
   if (!state.mode) resetView();
   applyZone({ snap: true });
@@ -288,6 +290,20 @@ const sideNames = { invest: 'Compare', ops: 'Daily', sports: 'Clubs' };
 const readingLayout = () => (state.sideView ? sidePairs[state.dock] : pairs[state.dock]);
 function sideName() {
   return state.dock === 'sports' && state.sportsArchive ? 'Archive' : sideNames[state.dock];
+}
+// Reading size lasts for this Focus trip only. Layout remains the only saved size control.
+let temporarySize = null;
+const readingScale = () => state.focus ? temporarySize ?? state.scale : state.scale;
+const extendedDock = () => state.tools || !!state.focus;
+function quickSizes() {
+  return readingSizes(state.scale).map(({ percent, label }) => [
+    'read-' + percent, label, () => {
+      if (!state.focus || state.tools || readingScale() === percent / 100) return;
+      temporarySize = percent / 100;
+      if (!state.mode) resetView();
+      applyZone({ snap: true });
+    }, Math.round(readingScale() * 100) === percent,
+  ]);
 }
 function drawDock(ctx, p) {
   function row(y, items) {
@@ -316,7 +332,9 @@ function drawDock(ctx, p) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = on ? '#081522' : y === 16 ? accent : C.ink;
-      ctx.fillText(label, x + w / 2, y + 42, w - 14);
+      // Keep the button width and hit region stable when it becomes a return action.
+      const caption = on && id.startsWith('focus-') ? 'Back' : label;
+      ctx.fillText(caption, x + w / 2, y + 42, w - 14);
       p.region(id, x, y, w, 84, fn);
       x += w + 12;
     }
@@ -328,7 +346,7 @@ function drawDock(ctx, p) {
   row(112, [
     ['all', 'Room', () => focusPanel(null), !state.focus && !state.paired],
     ['pair', 'Pair', () => togglePair(), state.paired && !state.sideView],
-    ...SCREENS[state.dock].map(([id]) => ['focus-' + id, labels[id], () => focusPanel(id), state.focus === id]),
+    ...SCREENS[state.dock].map(([id]) => ['focus-' + id, labels[id], () => toggleFocus(panels[id]), state.focus === id]),
   ]);
   row(208, [
     ...(sideName() ? [['sides', sideName(), () => togglePair(true), state.paired && state.sideView]] : []),
@@ -338,6 +356,7 @@ function drawDock(ctx, p) {
       'layout',
       state.tools ? 'Done' : 'Layout',
       () => {
+        temporarySize = null;
         state.tools = !state.tools;
         applyZone();
       },
@@ -346,7 +365,8 @@ function drawDock(ctx, p) {
     ['mode', state.mode === 'immersive-vr' ? 'Passthrough' : 'Virtual room', switchMode],
     ['exit', 'Exit', exitXR],
   ]);
-  if (state.tools)
+  if (state.focus && !state.tools) row(304, quickSizes());
+  else if (state.tools)
     row(304, [
       ['smaller', 'Focus −', () => setScale(state.scale - 0.1)],
       ['bigger', 'Focus +', () => setScale(state.scale + 0.1)],
@@ -374,7 +394,7 @@ const dock = new Panel({
   draw: (ctx, p) => {
     ctx.fillStyle = '#0c182af5';
     ctx.beginPath();
-    ctx.roundRect(0, 0, p.W, state.tools ? 404 : 308, 28);
+    ctx.roundRect(0, 0, p.W, extendedDock() ? 404 : 308, 28);
     ctx.fill();
     drawDock(ctx, p);
   },
@@ -435,7 +455,7 @@ function setGoal(p) {
     p.goal.q.setFromEuler(_e.set(0, yaw, 0, 'YXZ'));
     p.goal.s = width;
   } else if (state.focus === p.id) {
-    const { width, rise } = readingPose(p.id, p.H / p.W, state.scale, space() === 'mr');
+    const { width, rise } = readingPose(p.id, p.H / p.W, readingScale(), space() === 'mr');
     p.goal.p.set(0, EYE + rise, -FOCUS_DISTANCE);
     p.goal.q.identity();
     p.goal.s = width;
@@ -521,6 +541,7 @@ function paintQueued() {
 }
 let interactive = [dock.mesh];
 function applyZone({ snap = false } = {}) {
+  if (!state.focus) temporarySize = null;
   if (!state.paired) state.sideView = false;
   const staged = renderer.xr.isPresenting;
   for (const p of Object.values(panels)) {
@@ -636,6 +657,7 @@ function setDock(id) {
   }
   state.paired = false;
   state.focus = null;
+  state.focusOrigin = null;
   if (!state.mode) resetView();
   applyZone({ snap: true });
   if (id === 'sports') views.sports.refresh();
@@ -655,19 +677,19 @@ function togglePair(side = false) {
   state.paired = !state.paired || state.sideView !== side;
   state.sideView = state.paired && side;
   state.focus = null;
+  state.focusOrigin = null;
   if (!state.mode) resetView();
   applyZone({ snap: true });
 }
-function focusPanel(id) {
+function focusPanel(id, toggle = false) {
   if (id && zoneOf[id] !== state.dock) return;
   for (const ptr of pointers) endDrag(ptr);
-  state.paired = false;
-  state.focus = id;
+  Object.assign(state, focusTransition(state, id, toggle));
   if (!state.mode) resetView();
   applyZone({ snap: true });
 }
 function toggleFocus(p) {
-  focusPanel(state.focus === p.id ? null : p.id);
+  focusPanel(p.id, true);
 }
 function setScale(v) {
   state.scale = Math.round(Math.min(1.25, Math.max(0.8, v)) * 100) / 100;
@@ -757,7 +779,7 @@ function updatePointers() {
     const hits = raycaster.intersectObjects(interactive, false);
     // Match the foreground dock's draw order, including after a custom panel move.
     const h =
-      hits.find((hit) => hit.object === dock.mesh && (state.tools || hit.uv.y > 0.24)) ||
+      hits.find((hit) => hit.object === dock.mesh && (extendedDock() || hit.uv.y > 0.24)) ||
       hits.find((hit) => hit.object !== dock.mesh);
     if (h) {
       const panel = h.object.userData.panel,
@@ -853,7 +875,7 @@ function resetView() {
   yawPitch.yaw = 0;
   const active = panels[state.focus];
   yawPitch.pitch = active
-    ? Math.atan2(readingPose(active.id, active.H / active.W, state.scale).rise, FOCUS_DISTANCE)
+    ? Math.atan2(readingPose(active.id, active.H / active.W, readingScale()).rise, FOCUS_DISTANCE)
     : state.paired
       ? state.sideView
         ? 0.17
@@ -899,7 +921,7 @@ function resize() {
     h = canvasHost.clientHeight;
   if (!w || !h) return;
   camera.aspect = w / h;
-  const frame = previewFrame(state.dock, camera.aspect, state.paired, state.focus, state.scale);
+  const frame = previewFrame(state.dock, camera.aspect, state.paired, state.focus, readingScale());
   camera.position.fromArray(frame.position);
   camera.fov = frame.fov;
   camera.updateProjectionMatrix();
@@ -1014,6 +1036,7 @@ async function enterXR(mode) {
     state.paired = !!back?.paired;
     state.sideView = !!back?.sideView;
     state.focus = back?.focus || null;
+    state.focusOrigin = back?.focusOrigin || null;
     returnView = null;
     const ar = mode === 'immersive-ar';
     scene.background = ar ? null : VOID;
@@ -1055,7 +1078,7 @@ async function enterXR(mode) {
 }
 function onSessionEnd() {
   returnView =
-    state.pendingApp || state.nextMode ? { room: state.dock, paired: state.paired, sideView: state.sideView, focus: state.focus } : null;
+    state.pendingApp || state.nextMode ? { room: state.dock, paired: state.paired, sideView: state.sideView, focus: state.focus, focusOrigin: state.focusOrigin } : null;
   views.sports.clearPrivate();
   for (const ptr of pointers) endDrag(ptr);
   finishRecord();
@@ -1064,6 +1087,7 @@ function onSessionEnd() {
   state.mode = null;
   state.paired = false;
   state.focus = null;
+  state.focusOrigin = null;
   scene.background = VOID;
   renderer.setClearColor(0x000000, 1);
   camera.position.set(0, EYE, 0);
@@ -1317,13 +1341,20 @@ function updateFlat() {
   }
   const nav = $('paneldock');
   nav.replaceChildren();
-  function add(name, fn, on) {
+  function add(name, fn, on, size = false) {
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = name;
     b.onclick = fn;
     b.setAttribute('aria-pressed', String(on));
     if (on) b.className = 'primary';
+    if (size) {
+      b.title = 'Temporary reading size. Back restores the saved size.';
+      b.setAttribute('aria-label', 'Reading size ' + name);
+    } else if (on && state.focus) {
+      const target = state.focusOrigin?.side ? sideName() : state.focusOrigin ? 'Pair' : 'Room';
+      b.title = 'Return to ' + target;
+    }
     nav.append(b);
   }
   add('All', () => focusPanel(null), !state.focus && !state.paired);
@@ -1331,8 +1362,11 @@ function updateFlat() {
   if (sideName()) add(sideName(), () => togglePair(true), state.paired && state.sideView);
   const cards = [];
   for (const [id] of SCREENS[state.dock]) {
-    add(labels[id], () => focusPanel(state.focus === id ? null : id), state.focus === id);
+    add(labels[id], () => toggleFocus(panels[id]), state.focus === id);
     if (stacked && panels[id].mesh.visible) cards.push(panels[id].article);
+  }
+  if (active && !stacked && state.focus && !state.tools) {
+    for (const [, label, choose, selected] of quickSizes()) add(label, choose, selected, true);
   }
   if (reader.firstChild !== cards[0] || reader.childElementCount !== cards.length) {
     reader.replaceChildren(...cards);
