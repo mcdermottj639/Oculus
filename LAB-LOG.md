@@ -4,6 +4,12 @@ Running record of every lab experiment, failures included. Newest first. One ent
 what was tried, the evidence (screenshots from fixed camera angles, numbers), and whether it was kept.
 Anything not measured on the Quest itself is marked "desktop only".
 
+## 2026-12-25 · 2.4.6 candidate · Back returns to your two screens (Claude, Jack's chat; draft, waits for Jack's yes)
+
+- Codex finished this on Dec 17–18 (#2). Same change, brought from 2.4.2 onto 2.4.5.
+- Enlarge one screen, then Back returns to the pair you came from (Pair, Compare, Daily or Clubs). While a screen is large, the dock offers temporary reading sizes; the saved size does not change.
+- Checked: 82 Node tests and the full Quest 3 emulation (VR and mixed reality, all four rooms) with public feeds from the repos. Sports score sources were offline in that run. A physical headset is unverified.
+
 ## 2026-12-24 · 2.4.5 · Agentic names lead with the entry zone when no plan price is published (Claude, morning scheduled run)
 Started 3:34 AM ET at f9e3dc2 (2.4.4 code on main, unchanged since Dec 20; reviewed SHA f9e3dc2). Owner input: the task prompt says no Spatial notes are open in HQ (checked Dec 23); the private handoff itself cannot be read from this session (no Drive tool). Draft PRs #2, #3, #4 unchanged since Dec 18–21 and untouched; this run stayed out of PR #2's files except the one-line `BUILD_BASE` bump. **Outstanding review:** 2.4.2–2.4.4 and this build have no afternoon verification (afternoon task paused). Blink work (2.3.4–2.3.8) still waits for Jack's headset report; no new evidence.
 - Diagnosis (the step the Dec 20 and Dec 23 handoffs named): the reader is right. The Agentic plan file (now dated Dec 23, fresh) has no plan-price field; a price appears only inside the entry text of names whose zone was tightened (4 of 13 today). The other names publish an entry zone, stop and target but no price, so the wall's headline number and the Targets column were a dash. Data, not a reader bug; nothing is inferred or invented.
